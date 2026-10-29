@@ -25,3 +25,4 @@ jobs:
       - run: npm ci --prefix sdk/node
       - run: npm test --prefix sdk/node
       - run: python -m compileall -q backend/app scripts
+      - run: python -m unittest discover -s scripts -p '*_test.py'

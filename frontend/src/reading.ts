@@ -41,7 +41,7 @@ export function readingMarkdown(content: string, title: string) {
       toString(item)
         .trim()
         .match(
-          /^(公众号|作者|发布时间|发布日期|来源|帖子|Article|原文(?:链接)?|互动|收录请求|采集时间|开源)\s*[:：]\s*\S/i,
+          /^(公众号|作者|发布时间|发布日期|来源|链接|帖子|Article|原文(?:链接)?|互动|收录请求|采集时间|开源)\s*[:：]\s*\S/i,
         ),
     );
     if (
@@ -49,7 +49,7 @@ export function readingMarkdown(content: string, title: string) {
       fields.every(Boolean) &&
       fields.some((value) => value![1] === "作者") &&
       fields.some((value) =>
-        ["发布时间", "发布日期", "来源", "帖子"].includes(value![1]),
+        ["发布时间", "发布日期", "来源", "链接", "帖子"].includes(value![1]),
       )
     ) {
       listMetadata = true;
@@ -73,9 +73,45 @@ export function readingMarkdown(content: string, title: string) {
   if (labels.size >= 2 && metadataEnd !== undefined) {
     ranges.push([nodes[metadataStart].position!.start.offset!, metadataEnd!]);
   }
+  const normalize = (value: string) =>
+    value.normalize("NFKC").trim().replace(/\s+/g, " ");
+  const titleMatches = (value: string) => {
+    const text = normalize(value),
+      display = normalize(title);
+    return (
+      text === display ||
+      (hasMetadata &&
+        display.startsWith(text) &&
+        /^\s+[—–-]\s*@\w+$/.test(display.slice(text.length)))
+    );
+  };
+  // Some collectors prepend a truncated excerpt as H1, metadata, then the real
+  // article title. Remove that excerpt only when both title and body prove it.
+  const bodyTitle = nodes[metadataStart + 1];
+  if (
+    listMetadata &&
+    bodyTitle?.type === "heading" &&
+    titleMatches(toString(bodyTitle))
+  ) {
+    ranges.push([
+      bodyTitle.position!.start.offset!,
+      bodyTitle.position!.end.offset!,
+    ]);
+    const intro = nodes[metadataStart + 2];
+    if (
+      heading &&
+      !titleMatches(toString(heading)) &&
+      intro?.type === "paragraph" &&
+      normalize(toString(heading)).length >= 20 &&
+      normalize(toString(intro)).startsWith(normalize(toString(heading)))
+    ) {
+      ranges.push([
+        heading.position!.start.offset!,
+        heading.position!.end.offset!,
+      ]);
+    }
+  }
   if (heading && heading.depth <= 2) {
-    const normalize = (value: string) =>
-      value.normalize("NFKC").trim().replace(/\s+/g, " ");
     const text = normalize(toString(heading));
     const displayTitle = normalize(title);
     // Ingested social titles can append an account handle to the same title.

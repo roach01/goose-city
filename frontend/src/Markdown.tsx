@@ -3,6 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { remarkOutlineAnchors } from "./outline";
+import { joinedShellCommands } from "./reading-layout";
 import SmartImage, { imageVariant } from "./SmartImage";
 
 const plain = (node: ReactNode): string =>
@@ -103,6 +104,17 @@ export default function Markdown({
       skipHtml
       urlTransform={transform}
       components={{
+        pre: ({ children }) =>
+          joinedShellCommands(plain(children)) ? (
+            <div className="source-code-review">
+              <p className="source-code-notice">
+                原文命令可能缺少换行，复制前请核对。
+              </p>
+              <pre>{children}</pre>
+            </div>
+          ) : (
+            <pre>{children}</pre>
+          ),
         p: ({ node, children }) => (
           <Paragraph
             id={

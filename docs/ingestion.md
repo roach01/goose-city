@@ -95,6 +95,16 @@ Content-Type: application/json
 
 正文使用真正的 Markdown 标题、段落空行、列表和代码围栏，保持原文章节顺序。作者、来源、日期和互动数据放结构化字段；图片在对应位置引用已上传的 `asset://ID`。阅读页可以恢复部分带明确章节编号的扁平文本，原始归档和版本导出保持不变。
 
+富文本来源需要保留源结构 JSON，不能仅保存 `plain_text` 或截断预览。X Article 的 `content_state.blocks` 和 `entityMap` 包含标题、字体、链接和嵌入节点；其中 `atomic` 可能是图片、Markdown 代码示例或分隔线，跳过会丢失正文。采集转换器输出 Markdown 并不代表所有嵌入都已保留，应核对节点数和原文顺序。
+
+提供离线适配脚本 `scripts/restore_x_article.py`：先上传图片，再传入原始 Article JSON 及“来源媒体 ID → 鹅城 Asset ID”的 JSON 映射，用安装了 `twitter-cli` 的 Python 运行。脚本复用其标题／段落／列表转换器，补齐嵌入内容与字体、链接；缺少附件映射或遇到未知嵌入会报错，不静默丢弃。脚本不下载媒体、不调用模型、不执行正文命令，也不直接修改数据库。
+
+```sh
+python scripts/restore_x_article.py --source article.json --assets media-assets.json --output article.md
+```
+
+新结果通过 `POST /items/{id}/revisions` 追加；采集的原始文件和旧解析版本继续保留。不要把无换行的命令强行猜成多条可执行命令，阅读页会提示核对这类源文本。
+
 ## 上传原件
 
 32 MiB 以内：`POST /assets`，`multipart/form-data` 的 `file` 字段，返回 `id`、`sha256`、`size` 等。不要把大文件编码成 Base64 塞进 JSON。

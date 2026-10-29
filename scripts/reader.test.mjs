@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getOutline, getPlainOutline } from "../frontend/src/outline.ts";
 import { readingMarkdown } from "../frontend/src/reading.ts";
-import { readableLayout } from "../frontend/src/reading-layout.ts";
+import {
+  readableLayout,
+  joinedShellCommands,
+} from "../frontend/src/reading-layout.ts";
 
 test("outline uses real Markdown headings and unique anchors, ignoring code blocks", () => {
   const entries = getOutline(
@@ -152,4 +155,93 @@ test("captured metadata lists hide duplicates and bookkeeping while preserving r
       result.includes("https://github.com/example/repo"),
   );
   assert.ok(source.includes('互动：{"likes":10}'));
+});
+
+test("flattened numeric chapters recover headings and prose while commands become fenced blocks", () => {
+  const prose =
+    "这一段解释当前步骤的目的与操作条件。为了方便核对，每一段都保留原有文字与顺序，不补写教程或执行文中的命令。";
+  const source = [1, 2, 3]
+    .map(
+      (n) =>
+        `${n}. 第 ${n} 个章节\n${prose}\n${prose}\n${prose}\ngit status\ngit config --global user.name "我的署名"`,
+    )
+    .join("\n");
+  const result = readableLayout(source);
+  assert.deepEqual(
+    getOutline(result).map((v) => v.text),
+    ["1. 第 1 个章节", "2. 第 2 个章节", "3. 第 3 个章节"],
+  );
+  assert.ok(result.includes(prose + "\n\n" + prose));
+  assert.ok(
+    result.includes(
+      '```bash\ngit status\ngit config --global user.name "我的署名"\n```',
+    ),
+  );
+});
+
+test("real numbered lists, indented continuations, fenced samples and prose about Git remain intact", () => {
+  const short = "1. 下载文件\n2. 打开软件\n3. 保存结果";
+  assert.equal(readableLayout(short), short);
+  const prose =
+    "这一段是正常编号列表的缩进续段，需要保持原有的列表语义，不应该被当成文章章节。".repeat(
+      5,
+    );
+  const proper = [1, 2, 3]
+    .map((n) => `${n}. 正常的步骤\n\n   ${prose}`)
+    .join("\n\n");
+  assert.equal(readableLayout(proper), proper);
+  const inlineCode =
+    "示例：`开始\n" +
+    [1, 2, 3].map((n) => `    ${n}. 代码中的编号\n    ${prose}`).join("\n") +
+    "\n`";
+  assert.equal(readableLayout(inlineCode), inlineCode);
+  const code =
+    "```text\n1. 示例编号\n2. 示例编号\n3. 示例编号\n```\n\ngit config 用于设置提交署名。\n\n> 引用文章里的真实说明。";
+  assert.equal(readableLayout(code), code);
+});
+
+test("command quotations preserve exact text including broken commands and quoted Unicode", () => {
+  const command = "git config --global user.namegit config --global user.email";
+  assert.equal(readableLayout("> " + command), "```bash\n" + command + "\n```");
+  assert.equal(
+    readableLayout('> git config user.name "我的署名"\ngit status'),
+    '```bash\ngit config user.name "我的署名"\ngit status\n```',
+  );
+  assert.ok(joinedShellCommands(command));
+  assert.ok(
+    joinedShellCommands('eval "$(ssh-agent -s)"ssh-add ~/.ssh/id_ed25519'),
+  );
+  assert.ok(joinedShellCommands("mkdir -p ~/examplecd ~/example"));
+  assert.ok(
+    !joinedShellCommands(
+      'git commit -m "example: git statusgit config"\ngit push origin main',
+    ),
+  );
+  assert.ok(!joinedShellCommands("git status && git branch --show-current"));
+});
+
+test("a proven truncated excerpt and duplicate title are removed without losing the real introduction", () => {
+  const title = "工具入门教程";
+  const intro =
+    "大家好，这里是文章真实的介绍内容，需要完整保留，而不是作为截断标题重复出现。";
+  const metadata =
+    "- **作者**: 小鹅\n- **链接**: https://example.com/article\n- **发布时间**: 2026-10-29\n- **互动**: 赞 10";
+  const result = readingMarkdown(
+    `# ${intro.slice(0, 26)}\n\n${metadata}\n\n## ${title}\n\n${intro}`,
+    title + " — @goose",
+  );
+  assert.equal(result, intro);
+  const unrelated = readingMarkdown(
+    `# 其他真实章节\n\n${metadata}\n\n## ${title}\n\n${intro}`,
+    title + " — @goose",
+  );
+  assert.ok(unrelated.startsWith("# 其他真实章节"));
+  assert.ok(unrelated.includes(intro));
+  assert.equal(
+    readingMarkdown(
+      `# ${title}\n\n${metadata}\n\n## ${title}\n\n${intro}`,
+      title,
+    ),
+    intro,
+  );
 });
