@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import {
-  Check,
-  Hash,
-  MagnifyingGlass,
-  ArrowLeft,
-  ArrowRight,
-} from "@phosphor-icons/react";
+import { Check, Hash, MagnifyingGlass } from "@phosphor-icons/react";
 import { api } from "./api";
 import { Button, ErrorState, Select } from "./ui";
 import { selectedTags, toggleTag } from "./tag-filters";
+import Pagination from "./Pagination";
 
 interface TagIndex {
   items: { name: string; count: number; last_used_at: string }[];
@@ -48,6 +43,11 @@ export default function TagExplorer() {
     queryFn: ({ signal }) => api<TagIndex>(`/tags?${query}`, { signal }),
     placeholderData: keepPreviousData,
   });
+  useEffect(() => {
+    if (!tags.data || tags.isPlaceholderData) return;
+    const lastPage = Math.max(0, Math.ceil(tags.data.total / 18) - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [tags.data, tags.isPlaceholderData, page]);
   return (
     <section className="tag-explorer" aria-label="标签浏览">
       <div className="tag-explorer-tools">
@@ -127,29 +127,13 @@ export default function TagExplorer() {
           </div>
           <footer className="tag-index-footer">
             <span>{tags.data.total} 个标签</span>
-            {tags.data.total > 18 && (
-              <div>
-                <button
-                  className="icon-button"
-                  aria-label="上一页标签"
-                  disabled={page === 0}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  <ArrowLeft size={16} />
-                </button>
-                <span>
-                  {page + 1} / {Math.max(1, Math.ceil(tags.data.total / 18))}
-                </span>
-                <button
-                  className="icon-button"
-                  aria-label="下一页标签"
-                  disabled={(page + 1) * 18 >= tags.data.total}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
+            <Pagination
+              label="标签"
+              page={page + 1}
+              totalPages={Math.ceil(tags.data.total / 18)}
+              disabled={tags.isPlaceholderData}
+              onPageChange={(next) => setPage(next - 1)}
+            />
           </footer>
         </>
       ) : (

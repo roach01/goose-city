@@ -1,4 +1,4 @@
-import { useState, useEffect, type MouseEvent } from "react";
+import { useState, useEffect, useRef, type MouseEvent } from "react";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { m, LayoutGroup } from "motion/react";
 import { startDate, endDate, dateInput } from "./utils";
@@ -40,6 +40,7 @@ import { CollectionModal } from "./Modals";
 import ShareModal from "./Sharing";
 import ItemCover from "./ItemCover";
 import TagExplorer from "./TagExplorer";
+import Pagination from "./Pagination";
 import { savedFilters, selectedTags, toggleTag } from "./tag-filters";
 
 interface Props {
@@ -68,6 +69,7 @@ export default function Library({
   const [moveOpen, setMoveOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const resultsStart = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const navigate = useNavigate();
   const section = params.get("section") || "all";
@@ -100,6 +102,28 @@ export default function Library({
       return next;
     });
   };
+  useEffect(() => {
+    const result = data.data;
+    if (
+      !result ||
+      data.isPlaceholderData ||
+      result.offset === 0 ||
+      result.offset < result.total
+    )
+      return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        const offset =
+          Math.max(0, Math.ceil(result.total / result.limit) - 1) *
+          result.limit;
+        if (offset) next.set("offset", String(offset));
+        else next.delete("offset");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [data.data, data.isPlaceholderData, setParams]);
   useEffect(() => {
     setSearch(params.get("q") || "");
   }, [params.get("q")]);
@@ -203,7 +227,7 @@ export default function Library({
         </div>
       </header>
       {tagBrowser && <TagExplorer />}
-      <div className="library-toolbar">
+      <div className="library-toolbar" ref={resultsStart}>
         <ToggleGroup.Root
           type="single"
           className="type-tabs"
@@ -426,34 +450,21 @@ export default function Library({
               ))}
             </div>
           </LayoutGroup>
-          {data.data.total > data.data.limit && (
-            <div className="pagination">
-              <Button
-                disabled={data.data.offset === 0}
-                onClick={() =>
-                  update(
-                    "offset",
-                    String(Math.max(0, data.data!.offset - data.data!.limit)),
-                  )
-                }
-              >
-                上一页
-              </Button>
-              <span>
-                {data.data.offset + 1}–
-                {Math.min(data.data.offset + data.data.limit, data.data.total)}{" "}
-                / {data.data.total}
-              </span>
-              <Button
-                disabled={data.data.offset + data.data.limit >= data.data.total}
-                onClick={() =>
-                  update("offset", String(data.data!.offset + data.data!.limit))
-                }
-              >
-                下一页
-              </Button>
-            </div>
-          )}
+          <Pagination
+            label="资料"
+            page={Math.floor(data.data.offset / data.data.limit) + 1}
+            totalPages={Math.ceil(data.data.total / data.data.limit)}
+            disabled={data.isPlaceholderData}
+            onPageChange={(page) => {
+              update("offset", String((page - 1) * data.data!.limit));
+              resultsStart.current?.scrollIntoView({
+                block: "start",
+                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "instant"
+                  : "smooth",
+              });
+            }}
+          />
           <div className="library-end">
             <span className="end-line" />
             <span>{data.data.total} 份资料</span>
@@ -704,7 +715,11 @@ function ItemCard({
           <h2>{item.title}</h2>
           {view === "list" && item.summary && <p>{item.summary}</p>}
           <div className="item-meta">
-            <span>{item.content_type === "x_thread" ? `${item.thread_count} 帖` : item.tags[0] || kindNames[item.kind]}</span>
+            <span>
+              {item.content_type === "x_thread"
+                ? `${item.thread_count} 帖`
+                : item.tags[0] || kindNames[item.kind]}
+            </span>
             {item.state === "processing" ? (
               <span className="processing-dot" title="正在后台处理" />
             ) : item.state === "needs_attention" ? (

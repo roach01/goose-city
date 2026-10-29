@@ -1102,10 +1102,85 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 22px;
+    flex-wrap: wrap;
+    gap: 14px 24px;
     margin: 35px 0 20px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pagination-pages,
+  .pagination-jump,
+  .pagination-jump form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pagination .button {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .pagination .pagination-number {
+    border-color: transparent;
+    padding: 0 6px;
+  }
+  .pagination-number[aria-current="page"] {
+    background: var(--accent);
+    color: #fff;
+  }
+  .pagination-ellipsis {
+    width: 34px;
+    text-align: center;
+  }
+  .pagination-jump {
+    gap: 14px;
+  }
+  .pagination-status {
+    white-space: nowrap;
+  }
+  .pagination-jump input:not([type="checkbox"]) {
+    width: 55px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 6px;
+    border-radius: 7px;
+    text-align: center;
+    font-size: 12px;
+  }
+  .library-toolbar {
+    scroll-margin-top: 24px;
+  }
+  @media (max-width: 700px) {
+    .pagination {
+      gap: 12px;
+    }
+    .pagination-pages {
+      gap: 3px;
+    }
+    .pagination .button,
+    .pagination-ellipsis {
+      min-width: 30px;
+      width: 30px;
+      height: 36px;
+      padding: 0;
+    }
+    .pagination .pagination-step span {
+      display: none;
+    }
+    .pagination-jump .button {
+      width: auto;
+      padding: 0 10px;
+    }
+    .pagination-jump input:not([type="checkbox"]) {
+      height: 36px;
+      min-height: 36px;
+      font-size: 16px;
+    }
+    .library-toolbar {
+      scroll-margin-top: 80px;
+    }
   }
   .library-end {
     display: flex;
