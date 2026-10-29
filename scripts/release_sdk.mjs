@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -25,6 +25,7 @@ if (
 )
   throw new Error("Unexpected file in SDK package");
 const data = readFileSync(join(destination, packed.filename));
+chmodSync(join(destination, packed.filename), 0o644);
 const origin = process.env.DATACENTER_APP_URL || "https://datacenter.lxwkm.com";
 const url = new URL(`/downloads/${packed.filename}`, origin).href;
 const result = {

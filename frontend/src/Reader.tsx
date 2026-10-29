@@ -13,6 +13,8 @@ import ArticleOutline, {
   useActiveSection,
 } from "./ArticleOutline";
 import SmartImage, { imageVariant } from "./SmartImage";
+import ThreadReader from "./ThreadReader";
+import { asThread, threadOutline } from "./thread";
 const PdfReader = lazy(() => import("./PdfReader"));
 import {
   ArrowLeft,
@@ -96,16 +98,25 @@ export default function Reader({
   const item = detail.data;
   const revision =
     tab === "versions" && selectedVersion ? version.data : item?.revision;
+  const thread = useMemo(
+    () => asThread(revision?.structured.x_thread),
+    [revision?.structured.x_thread],
+  );
   const bodyMarkdown = useMemo(
-    () => readingMarkdown(revision?.markdown || "", item?.title || ""),
-    [revision?.markdown, item?.title],
+    () =>
+      thread
+        ? ""
+        : readingMarkdown(revision?.markdown || "", item?.title || ""),
+    [revision?.markdown, item?.title, thread],
   );
   const headings = useMemo(
     () =>
-      revision?.markdown
-        ? getOutline(bodyMarkdown)
-        : getPlainOutline(revision?.text || ""),
-    [bodyMarkdown, revision?.markdown, revision?.text],
+      thread
+        ? threadOutline(thread)
+        : revision?.markdown
+          ? getOutline(bodyMarkdown)
+          : getPlainOutline(revision?.text || ""),
+    [bodyMarkdown, revision?.markdown, revision?.text, thread],
   );
   const activeSection = useActiveSection(headings, tab === "read");
   useEffect(() => {
@@ -392,7 +403,7 @@ export default function Reader({
             </div>
             {tab === "read" && (
               <>
-                {mediaAsset && (
+                {!thread && mediaAsset && (
                   <div className="media-player">
                     {item.kind === "audio" ? (
                       <div className="audio-player">
@@ -430,7 +441,7 @@ export default function Reader({
                     )}
                   </div>
                 )}
-                {pdf && (
+                {!thread && pdf && (
                   <div className="pdf-viewer">
                     <Suspense
                       fallback={
@@ -470,7 +481,7 @@ export default function Reader({
                 {item.summary && (
                   <div className="reader-summary">{item.summary}</div>
                 )}
-                {!!revision?.structured.transcript?.length && (
+                {!thread && !!revision?.structured.transcript?.length && (
                   <div className="transcript">
                     {revision.structured.transcript.map((cue, i) => (
                       <button
@@ -497,7 +508,13 @@ export default function Reader({
                       setPendingQuote(selection);
                   }}
                 >
-                  {revision?.markdown ? (
+                  {thread ? (
+                    <ThreadReader
+                      thread={thread}
+                      assets={item.assets}
+                      publishedAt={item.published_at}
+                    />
+                  ) : revision?.markdown ? (
                     <Markdown content={bodyMarkdown} assets={item.assets} />
                   ) : revision?.text ? (
                     <PlainText content={revision.text} />

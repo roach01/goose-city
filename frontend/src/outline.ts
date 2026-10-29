@@ -10,7 +10,7 @@ export interface OutlineEntry {
   level: number;
   kind: "heading" | "paragraph";
 }
-function annotate(tree: Root): OutlineEntry[] {
+function annotate(tree: Root, prefix = ""): OutlineEntry[] {
   const slugger = new GithubSlugger();
   const headings = tree.children.filter((node) => node.type === "heading");
   const selected = headings.length
@@ -24,7 +24,8 @@ function annotate(tree: Root): OutlineEntry[] {
   return selected.map((node, index) => {
     const text = toString(node).trim();
     const heading = node.type === "heading";
-    const id = heading ? "h-" + slugger.slug(text) : `p-${index + 1}`;
+    const id =
+      prefix + (heading ? "h-" + slugger.slug(text) : `p-${index + 1}`);
     node.data = {
       ...node.data,
       hProperties: { ...node.data?.hProperties, id },
@@ -56,8 +57,8 @@ export function getPlainOutline(content: string): OutlineEntry[] {
       kind: "paragraph",
     }));
 }
-export function remarkOutlineAnchors() {
+export function remarkOutlineAnchors(options: { prefix?: string } = {}) {
   return (tree: Root) => {
-    annotate(tree);
+    annotate(tree, options.prefix);
   };
 }

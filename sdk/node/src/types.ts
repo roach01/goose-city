@@ -110,6 +110,50 @@ export interface SaveInput {
   collectionIds?: string[];
   metadata?: Record<string, unknown>;
 }
+export interface ThreadAuthor {
+  id?: string;
+  name?: string;
+  handle?: string;
+}
+export interface ThreadAssetRef {
+  asset_id: string;
+  role?: AssetRole;
+  alt?: string;
+}
+export interface ThreadAttachment extends Attachment {
+  alt?: string;
+}
+export interface ThreadQuotedPost {
+  id: string;
+  url?: string;
+  author: ThreadAuthor;
+  publishedAt?: string;
+  markdown?: string;
+  text?: string;
+  status?: "available" | "unavailable";
+  reason?: string;
+  assets?: ThreadAssetRef[];
+  files?: Array<FileInput | ThreadAttachment>;
+}
+export interface ThreadPost extends Omit<ThreadQuotedPost, "author"> {
+  author?: ThreadAuthor;
+  replyToId?: string;
+  quote?: ThreadQuotedPost;
+}
+export interface SaveThreadInput extends Omit<
+  SaveInput,
+  "url" | "kind" | "platform" | "author" | "externalId" | "markdown" | "text"
+> {
+  rootId: string;
+  rootUrl?: string;
+  entryId?: string;
+  author: ThreadAuthor;
+  posts: ThreadPost[];
+  /** Set true only after confirming the full author reply chain was collected. */
+  complete?: boolean;
+  /** Optional provider response; archived privately as thread-source.json. Never include credentials. */
+  rawSource?: unknown;
+}
 export interface RequestOptions {
   signal?: AbortSignal;
 }

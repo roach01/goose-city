@@ -154,3 +154,15 @@ SDK 包为 `@lxwkm/datacenter-sdk@0.1.0`，经版本化 HTTPS tgz 分发，未�
 - 浏览器实际核对同篇内容的隔离预览：13 个章节、9 个图片节点、17 个代码块、6 处源命令提示；1440 × 1000 桌面及 390 × 844 手机无横向溢出。手机跳到第 10 章位于 y=145，固定标题栏 y=59。截图为 `.local/reader-layout-qa/after-desktop.png` 和 `after-mobile.png`，只展示文字区域，没有为界面检查逐张分析配图。
 
 本机证据位于 `.local/reader-layout-qa/`：`source-verification.json`、`live-verification.json`、`tests.log`、`source-tests.log`、`pwa.log`，升级前数据库快照为 `before-source-recovery.dump`。Bot 指令及接入协议已补充富文本原始结构、嵌入完整性和数字章节规范；私有指令保留原有 Key，远端机器人需加载新指令才会执行新规范。
+
+## X 串文归档与连续阅读
+
+2026-10-29，增加 `parsed.structured.x_thread` 与 Node SDK 0.3.0 的 `saveThread()`。中间件按实际回复关系取得同作者串文，整串作为一份资料归档；每帖保存字符串 ID、回复关系、来源、实际时间、原文、附件与独立引用。服务端排序去重、校验作者与附件所属关系；缺失首帖、断链及不可读帖明确保留，不能据此宣称完整。补采合并旧帖并追加解析版本，原始请求、原始来源 JSON、手动标题、摘要、笔记和收藏继续保留。
+
+- 私有及公开阅读页使用连续时间线、逐帖目录和原帖入口。图片完整居中显示，视频及音频保留在对应帖子中，默认不预加载和自动播放；引用保留实际作者。检索、Markdown 导出和 Copy for LLM 使用整串正文，公开与临时链接继续采用明确发布的固定快照。
+- 隔离账号经正式 HTTPS 完成 29 项检查，覆盖旧首帖归并、补采、旧版本、手动字段、排序、媒体归属、原帖时间、幂等、仅写 Key 权限、跨账号隔离、公开与 LLM 快照、撤销、错误输入和缺帖。一次视频 PUT 遇到连接中断，复用同一上传 ID 续传，跳过已接受分块后完成 SHA-256 校验，没有重复创建未知状态的上传。
+- 阅读／标签／目录单元 21 项、SDK 单元 24 项、Python 来源与串文规则 14 项通过。原有公开分享／密码恢复 50 项和 LLM 临时授权 36 项回归通过，TypeScript、生产构建及 Python 编译通过。
+- 正式 HTTPS PWA 与下载 16 项通过。从公网 tgz 全新安装 0.3.0，并实际完成两帖串文写入与读取。修正 npm 打包文件权限导致的下载 403：发布脚本将公开 tgz 设为 0644，Web 镜像保证静态文件可读；包内容校验哈希保持一致。
+- 浏览器核对隔离的五帖示例、引用、图片、单个视频与缺帖提示。桌面目录定位 y=110、固定标题 y=0；390px 手机目录定位 y=145、固定标题 y=59，页面无横向溢出。未登录公开页包含全部五帖、引用与同一个视频，没有额外重复播放器。桌面与公开页截图位于 `.local/screenshots/thread-desktop.png` 和 `thread-public.png`。
+
+本机证据为 `.local/thread-live-verification.json`、`thread-live-resumed.log`、`thread-installed-sdk-verification.json`、`thread-final-*-tests.log`、`thread-sharing-regression.log`、`thread-llm-regression.log` 和 `thread-pwa.log`；升级前数据库快照为 `.local/before-x-threads.dump`。检查使用合成内容，没有把真实私有资料公开，也没有调用媒体理解模型。已验证 SDK 接收已采集串文的流程；X 实际抓取仍由现有 Bot／中间件执行，远端 Bot 需升级 SDK 并加载更新后的指令，不能把合成验证当作真实 X 抓取验收。

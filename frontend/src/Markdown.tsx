@@ -46,14 +46,20 @@ function Paragraph({ children, id }: { children?: ReactNode; id?: string }) {
   return <p id={id}>{children}</p>;
 }
 
-export function PlainText({ content }: { content: string }) {
+export function PlainText({
+  content,
+  anchorPrefix = "",
+}: {
+  content: string;
+  anchorPrefix?: string;
+}) {
   let counter = 0;
   return (
     <div className="plain-text">
       {content.split(/\n\s*\n/).map((text, index) => (
         <p
           key={index}
-          id={text.trim().length >= 40 ? `p-${++counter}` : undefined}
+          id={text.trim().length >= 40 ? `${anchorPrefix}p-${++counter}` : undefined}
         >
           {text}
         </p>
@@ -65,8 +71,10 @@ export function PlainText({ content }: { content: string }) {
 export default function Markdown({
   content,
   assets,
+  anchorPrefix = "",
 }: {
   content: string;
+  anchorPrefix?: string;
   assets?: {
     id: string;
     url: string;
@@ -99,7 +107,10 @@ export default function Markdown({
       : /^\/api\/v1\/assets\/[^/]+\/content(?:\?.*)?$/.test(value);
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkOutlineAnchors]}
+      remarkPlugins={[
+        remarkGfm,
+        [remarkOutlineAnchors, { prefix: anchorPrefix }],
+      ]}
       rehypePlugins={[rehypeHighlight]}
       skipHtml
       urlTransform={transform}

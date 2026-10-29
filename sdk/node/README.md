@@ -3,7 +3,7 @@
 Node.js 22+，支持 ESM、CommonJS 与 TypeScript。用于自己的 Bot、采集脚本和中间件；不包含网页抓取器。
 
 ```sh
-npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.2.0.tgz
+npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz
 ```
 
 在 Bot 的私有环境变量中设置 `DATACENTER_API_KEY`。可选：
@@ -58,6 +58,7 @@ const dc = new DataCenter();
 | 方法 | 返回／用途 |
 | --- | --- |
 | `save(input, options?)` | 上传附件，再提交一份资料，返回回执 |
+| `saveThread(input, options?)` | 将已采集的 X 同作者回复链作为一份串文归档，逐帖上传附件 |
 | `saveUrl(url, metadata?, options?)` | 保存来源链接；有正文可放进 metadata.markdown |
 | `saveText(markdown, metadata?, options?)` | 保存原始文字与 Markdown |
 | `saveFile(pathOrData, metadata?, options?)` | 上传并归档文件 |
@@ -69,6 +70,36 @@ const dc = new DataCenter();
 | `getItem(id)`／`listItems(filters?)` | 需要额外的 read 权限 |
 | `health()` | 检查服务、数据库与对象存储是否就绪 |
 | `getTagVocabulary({ q?, limit?, offset? })` | 查询当前账号现有标签和次数；ingest 写入 Key 也能调用，不开放正文 |
+
+## X 串文
+
+`saveThread()` 接收中间件已经取得的原帖，不代替 X 抓取工具，也不会自动读图、播放视频或调用模型。先找到首帖，按实际回复关系收集同作者的后续帖子；其他人的评论不混入串文，明确引用的内容放在 `quote`。
+
+```js
+const result = await dc.saveThread({
+  title: '把收藏整理成自己的知识',
+  rootId: '2110000000000000000',
+  entryId: '2110000000000000001', // 用户可能从中间帖进入
+  author: { id: '900', name: '作者名称', handle: 'example' },
+  complete: false, // 只有确认整条回复链已取得，才设置 true
+  posts: [
+    { id: '2110000000000000000', text: '第一条原文。', publishedAt: '2026-10-29T09:10:11+08:00' },
+    { id: '2110000000000000001', replyToId: '2110000000000000000', markdown: '第二条，保留 **原文格式**。',
+      publishedAt: '2026-10-29T09:12:13+08:00',
+      files: [{ file: './original-image.jpg', role: 'image', alt: '原文配图' }],
+      quote: { id: '2110000000000000100', author: { name: '被引用者', handle: 'another' }, text: '已取得的引用内容。' } },
+  ],
+  tags: ['知识管理', '归档'], // 根据标题及整串正文生成，先查已有词表
+  rawSource: originalProviderResponse, // 可选，作为私有 JSON 原件另存，不含凭据
+}, { idempotencyKey: messageId });
+```
+
+- 所有 X ID 使用字符串，避免 JavaScript 大整数精度丢失。每帖保留 `replyToId`、实际作者、时间和原链接；缺少 `url` 时按 ID 生成原帖链接。未知时间省略，不伪造。
+- 同一首帖再次提交会更新同一份资料并追加解析版本；未在本次返回的旧帖会保留。重试同一次事件使用同一幂等 Key；主动补采使用新 Key。已单独收藏的首帖按原链接归并，笔记、收藏和人工编辑的标题／摘要优先保留。
+- 输入不要求已排序，服务端按回复关系整理。完全相同的重复帖去重，冲突副本和循环关系报错。最多 100 帖，包含缺失首帖占位；一份串文最多关联 200 个附件，正文总量不超过 100 万字符。
+- 无法读取的帖子传 `{ id, status: 'unavailable', reason: '实际失败原因' }`。首帖缺失、回复断点、未知顺序或缺帖会强制标记为未完整收录；不要因工具只返回一页就宣称完整。
+- `posts[].files` 和 `posts[].quote.files` 的本地原件由 SDK 上传并关联到对应帖子。已上传附件可用 `assets: [{ asset_id, role, alt }]`；正文内仍支持 `asset://ID`。只有链接但没有原件时如实说明，不伪造附件。
+- 页面连续阅读，每条保留原帖入口，目录直接跳到对应条目。公开分享和 Copy for LLM 包含整串快照，私人笔记、原始请求及原始来源 JSON 不会因此公开。
 
 ## 标签归档规则
 

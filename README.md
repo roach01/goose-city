@@ -43,6 +43,7 @@ docker compose up -d --build
 
 - 添加链接、Markdown、文字或多个文件。
 - 阅读文章、图片、PDF，播放浏览器支持的视频／音频。
+- X 串文合并为一份资料，按回复关系连续阅读；目录可逐帖跳转，各帖保留原链接、时间、引用和附件，缺失部分明确提示。
 - 文章标题固定在顶栏，点击返回开头；已知发布时间按 `YYYY-MM-DD HH:mm:ss`（上海时区）显示，仅有日期的资料保留日期精度。
 - 查看原始材料、采集记录、历史解析结果，写笔记与摘录。
 - 按来源、类型、标签、收集／发布／采集日期筛选；保存智能视图。
@@ -143,7 +144,7 @@ docker compose up -d --build
 Node.js 22+ SDK：
 
 ```sh
-npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.2.0.tgz
+npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz
 ```
 
 ```js

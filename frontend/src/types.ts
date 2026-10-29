@@ -61,6 +61,8 @@ export interface Item {
   duration: number | null;
   asset_count: number;
   is_demo: boolean;
+  content_type?: string | null;
+  thread_count?: number;
 }
 export interface ItemDetail extends Item {
   is_public?: boolean;

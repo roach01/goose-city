@@ -63,6 +63,9 @@ def snapshot_for(db, item):
               "cover_variant": "preview" if preview and preview.preview_key else "original",
               "assets": [{"id": a.id, "filename": a.filename, "mime_type": a.mime_type, "size": a.size, "role": role,
                           "has_preview": bool(a.preview_key), "has_playback": bool(a.playback_key)} for role, a in assets.values()]}
+    if revision and revision.structured.get("x_thread"):
+        from .threads import public_thread
+        result["x_thread"] = public_thread(revision.structured["x_thread"], set(assets))
     fingerprint = digest(json.dumps(result, sort_keys=True, ensure_ascii=False))
     result["_search"] = "\n".join([item.title, item.author, item.summary, " ".join(item.tags), result["markdown"], result["text"], " ".join(r["text"] for r in transcript)]).casefold()
     return result, list(assets), fingerprint
@@ -173,7 +176,7 @@ def published_json(publication, detail=True):
     result.update({"id": publication.token, "shared_at": publication.published_at,
                    "cover_url": f"{prefix}{s['cover_asset_id']}/content?variant={s['cover_variant']}" if s.get("cover_asset_id") else None})
     if detail:
-        result.update({key: s.get(key) for key in ("markdown", "text", "transcript")})
+        result.update({key: s.get(key) for key in ("markdown", "text", "transcript", "x_thread")})
         result["assets"] = [{**asset, "url": f"{prefix}{asset['id']}/content"} for asset in s.get("assets", [])]
     return result
 

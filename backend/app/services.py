@@ -30,9 +30,26 @@ def reindex(db, item):
 
 
 def add_revision(db, item, parsed: Parsed):
+    if "x_thread" in parsed.structured:
+        from .threads import merge_threads, asset_ids, thread_markdown
+        previous = db.get(m.Revision, item.current_revision_id) if item.current_revision_id else None
+        try:
+            thread = merge_threads(previous.structured.get("x_thread") if previous else None, parsed.structured["x_thread"])
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        linked = set(db.scalars(select(m.ItemAsset.asset_id).join(m.Asset, m.Asset.id == m.ItemAsset.asset_id)
+                               .where(m.ItemAsset.item_id == item.id, m.Asset.owner_id == item.owner_id)))
+        if not asset_ids(thread).issubset(linked):
+            raise HTTPException(422, "串文附件必须先上传并关联到当前资料")
+        parsed = parsed.model_copy(update={"markdown": thread_markdown(thread),
+                                          "structured": {**parsed.structured, "x_thread": thread}})
     fingerprint = digest(json.dumps(parsed.model_dump(), sort_keys=True, ensure_ascii=False).encode())
     existing = db.scalar(select(m.Revision).where(m.Revision.item_id == item.id, m.Revision.content_hash == fingerprint))
     if existing:
+        if "x_thread" in parsed.structured:
+            thread = parsed.structured["x_thread"]
+            item.current_revision_id = existing.id
+            item.extra = {**item.extra, "content_type": "x_thread", "thread_root_id": thread["root_id"], "thread_count": len(thread["posts"])}
         return existing
     revision = m.Revision(item_id=item.id, markdown=parsed.markdown, plain_text=parsed.text,
                           structured=parsed.structured, parser=parsed.parser, content_hash=fingerprint)
@@ -40,6 +57,11 @@ def add_revision(db, item, parsed: Parsed):
     db.flush()
     item.current_revision_id = revision.id
     item.updated_at = m.now()
+    if "x_thread" in parsed.structured:
+        thread = parsed.structured["x_thread"]
+        item.extra = {**item.extra, "content_type": "x_thread", "thread_root_id": thread["root_id"], "thread_count": len(thread["posts"])}
+    elif item.extra.get("content_type") == "x_thread":
+        item.extra = {key: value for key, value in item.extra.items() if key not in {"content_type", "thread_root_id", "thread_count"}}
     return revision
 
 
@@ -65,13 +87,46 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
         if collection.filters is not None:
             raise HTTPException(422, "智能视图由筛选规则决定内容")
     source = payload.source
+    incoming_thread = payload.parsed.structured.get("x_thread")
+    if incoming_thread:
+        root = incoming_thread["root_id"]
+        lock(db, f"x-thread:{principal.owner_id}:{root}")
+        who = incoming_thread["author"]
+        source = source.model_copy(update={"platform": "x", "external_id": root, "url": incoming_thread["root_url"],
+                                           "author": who["name"] + (" (@" + who["handle"] + ")" if who["handle"] else "")})
     identity = source.platform + ":" + source.external_id if source.external_id else canonical_url(source.url)
     if not identity and assets and payload.kind in {"image", "video", "audio", "pdf", "document", "file"}:
         identity = f"{source.platform}:{payload.kind}:asset:{assets[0].sha256}"
     identity_key = digest(identity) if identity else digest(m.uid())
     lock(db, f"identity:{principal.owner_id}:{identity_key}")
     item = db.scalar(select(m.Item).where(m.Item.owner_id == principal.owner_id, m.Item.identity_key == identity_key))
-    title = payload.title.strip() or (assets[0].filename if assets else "") or payload.raw_text.strip().split("\n")[0][:150] or (urlsplit(source.url).hostname if source.url else "未命名资料")
+    if not item and not incoming_thread and source.platform in {"x", "twitter"}:
+        from .threads import post_url
+        match = re.search(r"/status/([0-9]{1,30})(?:[/?#]|$)", source.url or "")
+        root_hint = source.external_id if source.external_id and source.external_id.isdigit() else match[1] if match else None
+        if root_hint:
+            try:
+                if source.url:
+                    post_url(source.url, root_hint)
+                item = db.scalar(select(m.Item).where(m.Item.owner_id == principal.owner_id,
+                                 m.Item.extra["thread_root_id"].as_string() == root_hint).order_by(m.Item.received_at).limit(1))
+            except ValueError:
+                pass
+    if not item and incoming_thread:
+        from .threads import post_url
+        aliases = db.scalars(select(m.Item).where(m.Item.owner_id == principal.owner_id, m.Item.platform.in_(["x", "twitter"]),
+                            or_(m.Item.external_id == root, m.Item.source_url.contains("/status/" + root)))
+                            .order_by(m.Item.received_at)).all()
+        for candidate in aliases:
+            try:
+                if candidate.external_id != root:
+                    post_url(candidate.source_url, root)
+                item = candidate
+                break
+            except ValueError:
+                continue
+    thread_title = next((row["text"] or row["markdown"] for row in incoming_thread["posts"] if row["text"] or row["markdown"]), "").strip().split("\n")[0].lstrip("# ")[:120] if incoming_thread else ""
+    title = payload.title.strip() or thread_title or (assets[0].filename if assets else "") or payload.raw_text.strip().split("\n")[0][:150] or (urlsplit(source.url).hostname if source.url else "未命名资料")
     is_new = not item
     if is_new:
         item = m.Item(owner_id=principal.owner_id, identity_key=identity_key, title=title, kind=payload.kind,
@@ -80,18 +135,22 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
         db.add(item)
         db.flush()
     manual = item.extra.get("manual_fields", [])
+    if incoming_thread:
+        item.kind, item.platform, item.source_url, item.external_id, item.author = "article", "x", source.url, source.external_id, source.author
     if payload.title and "title" not in manual:
         item.title = title
     if payload.summary and "summary" not in manual:
         item.summary = payload.summary
     if payload.tags and "tags" not in manual:
         item.tags = list(dict.fromkeys(item.tags + [t.strip()[:100] for t in payload.tags if t.strip()]))[:50]
-    if payload.published_at:
-        if isinstance(payload.published_at, datetime):
-            item.published_at = payload.published_at
+    root_published = next((row["published_at"] for row in incoming_thread["posts"] if row["id"] == incoming_thread["root_id"]), None) if incoming_thread else None
+    effective_published = datetime.fromisoformat(root_published) if root_published else payload.published_at
+    if effective_published:
+        if isinstance(effective_published, datetime):
+            item.published_at = effective_published
             item.published_precision = payload.published_precision or "second"
         else:
-            item.published_at = datetime.combine(payload.published_at, time.min, timezone.utc)
+            item.published_at = datetime.combine(effective_published, time.min, timezone.utc)
             item.published_precision = "day"
     item.captured_at = payload.captured_at or m.now()
     if payload.source_updated_at:
@@ -114,6 +173,13 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
     parsed = payload.parsed
     if not (parsed.markdown or parsed.text) and payload.raw_text:
         parsed = parsed.model_copy(update={"text": payload.raw_text, "markdown": payload.raw_text if payload.kind == "note" else ""})
+    if not incoming_thread and (parsed.markdown or parsed.text) and item.extra.get("content_type") == "x_thread":
+        current = db.get(m.Revision, item.current_revision_id)
+        thread = current.structured.get("x_thread") if current else None
+        if thread:
+            original = next(row for row in thread["posts"] if row["id"] == thread["root_id"])
+            root_post = {**original, "markdown": parsed.markdown, "text": parsed.text, "status": "available", "reason": ""}
+            parsed = parsed.model_copy(update={"structured": {**parsed.structured, "x_thread": {**thread, "posts": [root_post], "complete": False}}})
     if parsed.markdown or parsed.text or parsed.structured:
         add_revision(db, item, parsed)
         item.state = "ready"
@@ -152,7 +218,8 @@ def item_json(db, item, detail=False):
               "captured_at": item.captured_at, "received_at": item.received_at, "updated_at": item.updated_at,
               "deleted_at": item.deleted_at, "duration": media_asset.meta.get("duration") if media_asset else None,
               "cover_url": f"/api/v1/assets/{preview_asset.id}/content?variant={'preview' if preview_asset.preview_key else 'original'}" if preview_asset else None,
-              "asset_count": len({a.id for _, a in links}), "is_demo": item.extra.get("is_demo", False)}
+              "asset_count": len({a.id for _, a in links}), "is_demo": item.extra.get("is_demo", False),
+              "content_type": item.extra.get("content_type"), "thread_count": item.extra.get("thread_count", 0)}
     if detail:
         publication = db.get(m.Publication, item.id)
         result["is_public"] = bool(publication and publication.enabled and not item.deleted_at)

@@ -34,6 +34,8 @@ import { getOutline, getPlainOutline } from "./outline";
 import ArticleOutline, { useActiveSection } from "./ArticleOutline";
 import SmartImage, { imageVariant } from "./SmartImage";
 import { readingMarkdown } from "./reading";
+import ThreadReader from "./ThreadReader";
+import { asThread, threadOutline } from "./thread";
 import { useReducedMotion } from "motion/react";
 const PdfReader = lazy(() => import("./PdfReader"));
 
@@ -63,6 +65,7 @@ interface PublicItem {
   duration: number | null;
 }
 interface PublicDetail extends PublicItem {
+  x_thread?: unknown;
   markdown: string;
   text: string;
   transcript: { start: number; end: number | null; text: string }[];
@@ -304,15 +307,22 @@ export function PublicReader() {
   const pdf = item?.assets.find((a) => a.mime_type === "application/pdf");
   const images =
     item?.assets.filter((a) => a.mime_type.startsWith("image/")) || [];
+  const thread = useMemo(() => asThread(item?.x_thread), [item?.x_thread]);
   const body = useMemo(
     () =>
-      item ? readingMarkdown(item.markdown || item.text || "", item.title) : "",
-    [item?.markdown, item?.text, item?.title],
+      item && !thread
+        ? readingMarkdown(item.markdown || item.text || "", item.title)
+        : "",
+    [item?.markdown, item?.text, item?.title, thread],
   );
-  const outline = useMemo(
-    () => (item?.markdown ? getOutline(body) : getPlainOutline(body)),
-    [body, item?.markdown],
-  );
+  const outline = useMemo(() => {
+    const thread = asThread(item?.x_thread);
+    return thread
+      ? threadOutline(thread)
+      : item?.markdown
+        ? getOutline(body)
+        : getPlainOutline(body);
+  }, [body, item?.markdown, item?.x_thread]);
   const activeSection = useActiveSection(outline);
   return (
     <div className="public-shell">
@@ -395,7 +405,7 @@ export function PublicReader() {
               </div>
             )}
             {item.summary && <p className="public-summary">{item.summary}</p>}
-            {video && (
+            {!thread && video && (
               <div className="media-player">
                 <video
                   ref={media}
@@ -413,7 +423,7 @@ export function PublicReader() {
                 />
               </div>
             )}
-            {!video && audio && (
+            {!thread && !video && audio && (
               <div className="public-audio">
                 <KindIcon kind="audio" size={30} />
                 <audio
@@ -424,7 +434,7 @@ export function PublicReader() {
                 />
               </div>
             )}
-            {pdf && (
+            {!thread && pdf && (
               <Suspense fallback={<div className="skeleton-row" />}>
                 <PdfReader url={pdf.url} />
               </Suspense>
@@ -446,9 +456,15 @@ export function PublicReader() {
                 ))}
               </div>
             )}
-            {body && (
+            {(thread || body) && (
               <div className="markdown">
-                {item.markdown ? (
+                {thread ? (
+                  <ThreadReader
+                    thread={thread}
+                    assets={item.assets}
+                    publishedAt={item.published_at}
+                  />
+                ) : item.markdown ? (
                   <Markdown content={body} assets={item.assets} />
                 ) : (
                   <PlainText content={body} />

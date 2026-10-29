@@ -704,7 +704,7 @@ function ItemCard({
           <h2>{item.title}</h2>
           {view === "list" && item.summary && <p>{item.summary}</p>}
           <div className="item-meta">
-            <span>{item.tags[0] || kindNames[item.kind]}</span>
+            <span>{item.content_type === "x_thread" ? `${item.thread_count} 帖` : item.tags[0] || kindNames[item.kind]}</span>
             {item.state === "processing" ? (
               <span className="processing-dot" title="正在后台处理" />
             ) : item.state === "needs_attention" ? (

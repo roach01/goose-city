@@ -33,6 +33,13 @@ class Parsed(BaseModel):
     structured: dict = Field(default_factory=dict)
     parser: dict = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_thread(self):
+        if "x_thread" in self.structured:
+            from .threads import normalize_thread
+            self.structured = {**self.structured, "x_thread": normalize_thread(self.structured["x_thread"])}
+        return self
+
 
 class IngestInput(BaseModel):
     title: str = Field(default="", max_length=2000)

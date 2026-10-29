@@ -9,7 +9,7 @@
 先安装 Node.js 22+ SDK：
 
 ```sh
-npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.2.0.tgz
+npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz
 ```
 
 在你的私有环境变量中设置：
@@ -75,6 +75,16 @@ const result = await dc.save({
 - X Article 等富文本长文优先读取原始结构和真正的文章标题，不能用 `plain_text`、`innerText` 或截断的预览文字替代。保留标题层级、加粗、超链接、有序／无序列表、引用和代码。
 - 检查富文本的嵌入节点。X 的 `atomic` 不只包含图片，还可能是 `MARKDOWN` 代码示例或 `DIVIDER`；逐个处理，不能静默跳过。媒体仅下载并上传存档，不为保留图片调用视觉模型。将原始结构 JSON 一并作为原件保存；仅有转换后的 Markdown 时，也要核对嵌入内容有没有被转换器漏掉。
 - 数字章节使用 `## 1. 章节名`，不要把章节标题与后续数段正文塞进一个列表项。代码保留真实换行并使用代码围栏；原文命令已粘连时记录疑点，不能凭空改写命令或宣称可执行。
+
+### X 串文一并收录
+
+收到 X 链接时检查它是否属于作者连续发布的串文。从中间帖进入时先追溯首帖，再沿同作者的实际回复链取得后续帖子；保留 ID、作者 ID、`in_reply_to_status_id_str`、真实时间、原文和附件。不要把 `twitter tweet` 返回的整个评论列表直接当串文，也不要仅凭时间相近或列表显示顺序拼接。其他人的评论排除，明确引用的内容作为 `quote`，不递归收集引用者的整条串文。
+
+统一调用 SDK `dc.saveThread({ title, rootId, entryId, author: { id, name, handle }, posts, complete, tags, rawSource }, options)`。每条 `posts` 使用字符串 `id`、可选 `replyToId`、`publishedAt`、`markdown`／`text`、`files` 或 `assets`；引用使用 `quote: { id, author, text, ... }`。附件仍上传原件，保持在各自帖子的位置；不要为收录图片调用视觉模型。
+
+通常最多读取 3 页、100 帖；遇到更多分页、接口受限、首帖未确认或帖子不可读，停止扩大采集，记录缺失并设置 `complete: false`。已知 ID 的不可读帖子保留 `{ id, status: 'unavailable', reason }` 占位。只有确认完整作者链已取完时设置 `complete: true`，不能把“一次请求成功”当完整性证明。无法确认实际首帖 ID 时先保存入口链接和已取得原始记录，明确说明尚待补齐，不能猜 ID。
+
+同一串文以后补采沿用首帖 `rootId`，主动补采用新 eventId；服务端保留旧帖并追加解析版本。摘要和标签根据标题＋整串正文整理，先查现有词表；媒体预算规则保持不变。原始响应可以传 `rawSource`，但只传来源内容数据，不包含 Cookie、OAuth 或鉴权头。串文中含 X Article 时仍按上一节保留富文本结构、代码及嵌入内容，不能退回截断预览。
 
 ### 标签规则与媒体预算（必须执行）
 

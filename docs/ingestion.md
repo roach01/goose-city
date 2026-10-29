@@ -105,6 +105,12 @@ python scripts/restore_x_article.py --source article.json --assets media-assets.
 
 新结果通过 `POST /items/{id}/revisions` 追加；采集的原始文件和旧解析版本继续保留。不要把无换行的命令强行猜成多条可执行命令，阅读页会提示核对这类源文本。
 
+## X 串文
+
+X 串文由 SDK `saveThread()` 提交，底层仍为同一 `POST /ingestions`：`kind=article`、`source.platform=x`、`source.external_id=首帖ID`，`parsed.structured.x_thread` 保存 `version:1`、`root_id`、`author:{id?,name,handle}`、`posts`、`complete`。每帖使用 `id`、`reply_to_id`、`published_at`、`url`、`markdown`／`text`、`assets:[{asset_id,role,alt}]`，可选 `quote` 保留引用者及其正文。附件必须已关联到本次资料。
+
+服务端按回复关系排序和去重，同首帖补采合并旧帖并追加版本；生成完整 Markdown 供检索、导出及 LLM 读取。缺失首帖补占位，回复断点与不可读帖保留记录，完整性不足时 `complete` 强制为 false。只归并同作者链，其他人的回复不能当串文正文；跨作者内容需要显式 `quote`。未知时间省略，不改写原文。SDK 示例及限制见 [串文接入](../sdk/node/README.md#x-串文)。
+
 ## 上传原件
 
 32 MiB 以内：`POST /assets`，`multipart/form-data` 的 `file` 字段，返回 `id`、`sha256`、`size` 等。不要把大文件编码成 Base64 塞进 JSON。

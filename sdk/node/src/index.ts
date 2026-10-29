@@ -24,6 +24,9 @@ import type {
   WaitOptions,
   TagVocabulary,
   TagVocabularyOptions,
+  SaveThreadInput,
+  ThreadPost,
+  ThreadQuotedPost,
 } from "./types";
 export { DataCenterError } from "./errors";
 export type * from "./types";
@@ -368,6 +371,184 @@ export class DataCenter {
     options: SaveOptions = {},
   ) {
     return this.save({ ...input, url }, options);
+  }
+
+  /** Archive an already collected X reply chain as one versioned item. */
+  async saveThread(
+    input: SaveThreadInput,
+    options: SaveOptions = {},
+  ): Promise<Receipt> {
+    const invalid = (message: string): never => {
+      throw new DataCenterError(message, { code: "INVALID_INPUT" });
+    };
+    const id = (value: unknown) =>
+      typeof value === "string" && /^[0-9]{1,30}$/.test(value);
+    if (!id(input.rootId) || (input.entryId && !id(input.entryId)))
+      invalid("rootId 和 entryId 必须为数字字符串");
+    if (
+      !Array.isArray(input.posts) ||
+      !input.posts.length ||
+      input.posts.length > 100
+    )
+      invalid("一份串文需要 1–100 条帖子");
+    if (!input.author || !(input.author.handle || input.author.id))
+      invalid("请提供串文作者的 handle 或 ID");
+    if (
+      input.posts.length === 100 &&
+      !input.posts.some((post) => post.id === input.rootId)
+    )
+      invalid("请为缺失首帖预留占位，串文最多 100 条");
+    let fileCount =
+      (input.files?.length ?? 0) + (input.rawSource === undefined ? 0 : 1);
+    const refKeys = new Set(
+      (input.assets ?? []).map(
+        (ref) => ref.asset_id + ":" + (ref.role || "original"),
+      ),
+    );
+    const inspect = (row: ThreadPost | ThreadQuotedPost) => {
+      if (
+        !row ||
+        !id(row.id) ||
+        ("replyToId" in row && row.replyToId && !id(row.replyToId))
+      )
+        invalid("每条帖子的 ID 和 replyToId 必须为数字字符串");
+      fileCount += row.files?.length ?? 0;
+      for (const ref of row.assets ?? [])
+        refKeys.add(ref.asset_id + ":" + (ref.role || "image"));
+    };
+    for (const row of input.posts) {
+      inspect(row);
+      if (row.quote) {
+        if (!row.quote.author) invalid("引用帖子需要保留实际作者");
+        inspect(row.quote);
+      }
+    }
+    if (fileCount + refKeys.size > 200) invalid("一份串文最多关联 200 个附件");
+    let raw: string | undefined;
+    if (input.rawSource !== undefined) {
+      try {
+        raw = JSON.stringify(input.rawSource);
+      } catch {
+        invalid("rawSource 必须可以序列化为 JSON");
+      }
+      if (!raw || Buffer.byteLength(raw) > 8 * 1024 * 1024)
+        invalid("rawSource 应为不超过 8 MiB 的 JSON");
+      if (raw?.includes(this.#apiKey)) invalid("原始资料不能包含鹅城 API Key");
+    }
+    const linked = new Map(
+      (input.assets ?? []).map((ref) => [
+        ref.asset_id + ":" + (ref.role || "original"),
+        ref,
+      ]),
+    );
+    const prepare = async (row: ThreadPost | ThreadQuotedPost) => {
+      const assets = [...(row.assets ?? [])];
+      for (const entry of row.files ?? []) {
+        const attachment =
+          typeof entry === "object" && "file" in entry
+            ? entry
+            : { file: entry as FileInput };
+        const asset = await this.uploadFile(attachment.file, options);
+        assets.push({
+          asset_id: asset.id,
+          role:
+            attachment.role ??
+            (asset.mime_type.startsWith("image/")
+              ? "image"
+              : asset.mime_type.startsWith("video/")
+                ? "video"
+                : asset.mime_type.startsWith("audio/")
+                  ? "audio"
+                  : "attachment"),
+          alt: "alt" in attachment ? String(attachment.alt || "") : "",
+        });
+      }
+      for (const ref of assets)
+        linked.set(ref.asset_id + ":" + (ref.role || "image"), {
+          asset_id: ref.asset_id,
+          role: ref.role || "image",
+        });
+      return {
+        id: row.id,
+        url: row.url,
+        author: row.author || input.author,
+        published_at: row.publishedAt,
+        markdown: row.markdown,
+        text: row.text,
+        status: row.status,
+        reason: row.reason,
+        assets,
+      };
+    };
+    const posts = [];
+    for (const row of input.posts)
+      posts.push({
+        ...(await prepare(row)),
+        reply_to_id: row.replyToId,
+        ...(row.quote ? { quote: await prepare(row.quote) } : {}),
+      });
+    const {
+      rootId,
+      rootUrl,
+      entryId,
+      author,
+      posts: ignoredPosts,
+      complete,
+      rawSource,
+      structured,
+      ...metadata
+    } = input;
+    const root = input.posts.find((post) => post.id === rootId);
+    const title =
+      input.title ||
+      (root?.text || root?.markdown || "")
+        .trim()
+        .split("\n")[0]
+        .replace(/^#+\s*/, "")
+        .slice(0, 120) ||
+      `${author.name || author.handle || "X"} 的串文`;
+    return this.save(
+      {
+        ...metadata,
+        title,
+        kind: "article",
+        platform: "x",
+        externalId: rootId,
+        url: rootUrl || `https://x.com/i/status/${rootId}`,
+        author:
+          `${author.name || ""}${author.handle ? ` (@${author.handle.replace(/^@/, "")})` : ""}`.trim(),
+        publishedAt: input.publishedAt || root?.publishedAt,
+        assets: [...linked.values()],
+        files: [
+          ...(input.files ?? []),
+          ...(raw
+            ? [
+                {
+                  file: {
+                    data: Buffer.from(raw),
+                    filename: "thread-source.json",
+                    mimeType: "application/json",
+                  },
+                  role: "original" as const,
+                },
+              ]
+            : []),
+        ],
+        structured: {
+          ...structured,
+          x_thread: {
+            version: 1,
+            root_id: rootId,
+            root_url: rootUrl,
+            entry_id: entryId,
+            author,
+            posts,
+            complete: complete === true,
+          },
+        },
+      },
+      options,
+    );
   }
   saveText(
     text: string,
