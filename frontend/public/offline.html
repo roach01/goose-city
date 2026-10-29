@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f7f8f6" />
+    <title>暂时离线 · 鹅城</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f7f8f6;
+        color: #282e2b;
+        font:
+          16px/1.7 -apple-system,
+          BlinkMacSystemFont,
+          "PingFang SC",
+          sans-serif;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        padding: 32px;
+      }
+      main {
+        max-width: 360px;
+        text-align: center;
+      }
+      img {
+        border-radius: 20px;
+        margin-bottom: 24px;
+      }
+      h1 {
+        font-size: 26px;
+        letter-spacing: -0.6px;
+        margin: 0 0 12px;
+      }
+      p {
+        color: #7b817d;
+        margin: 0 0 32px;
+      }
+      a {
+        display: inline-block;
+        text-decoration: none;
+        background: #2d4e45;
+        color: #fff;
+        padding: 11px 24px;
+        border-radius: 8px;
+      }
+      a:focus-visible {
+        outline: 3px solid #83a696;
+        outline-offset: 4px;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #161c19;
+          color: #eef1ee;
+        }
+        p {
+          color: #a3ada7;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon-192.png" width="72" height="72" alt="" />
+      <h1>暂时离线</h1>
+      <p>连接网络后，继续查看资料。</p>
+      <a href="">重新连接</a>
+    </main>
+  </body>
+</html>

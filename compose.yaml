@@ -1,0 +1,144 @@
+name: datacenter
+x-app: &app
+  image: datacenter-api:local
+  build:
+    context: backend
+    args:
+      HTTP_PROXY: ${BUILD_PROXY:-}
+      HTTPS_PROXY: ${BUILD_PROXY:-}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://datacenter:${POSTGRES_PASSWORD}@postgres:5432/datacenter
+    S3_ENDPOINT: http://storage:3900
+    S3_BUCKET: datacenter
+    S3_REGION: garage
+  depends_on:
+    postgres:
+      condition: service_healthy
+    storage:
+      condition: service_healthy
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: datacenter
+      POSTGRES_USER: datacenter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/up.sh first}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U datacenter -d datacenter"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+
+  storage:
+    image: dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      RUST_LOG: warn
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY}
+      GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY}
+      GARAGE_DEFAULT_BUCKET: datacenter
+    volumes:
+      - ./deploy/garage.toml:/etc/garage.toml:ro
+      - objects:/var/lib/garage
+    healthcheck:
+      test: [CMD, /garage, status]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://datacenter:${POSTGRES_PASSWORD}@postgres:5432/datacenter
+      S3_ENDPOINT: http://storage:3900
+      S3_BUCKET: datacenter
+      S3_REGION: garage
+      TMPDIR: /work
+    volumes:
+      - scratch:/work
+    stop_grace_period: 45s
+
+  web:
+    image: datacenter-web:local
+    user: "101:101"
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        HTTP_PROXY: ${BUILD_PROXY:-}
+        HTTPS_PROXY: ${BUILD_PROXY:-}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8920}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      - /var/cache/nginx:size=32m,mode=1777
+      - /var/run:size=1m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.9.3
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    secrets: [tunnel_token]
+    depends_on: [web]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  tunnel-local:
+    image: cloudflare/cloudflared:2026.9.3
+    profiles: [tunnel-local]
+    restart: unless-stopped
+    command: ["tunnel", "--config", "/etc/cloudflared/config.yml", "--no-autoupdate", "run"]
+    volumes:
+      - ./.local/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+    secrets: [tunnel_credentials]
+    depends_on: [web]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  tunnel_token:
+    environment: TUNNEL_TOKEN
+  tunnel_credentials:
+    file: ./.local/cloudflared/credentials.json
+
+volumes:
+  database:
+  objects:
+  scratch:

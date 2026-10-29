@@ -1,0 +1,1 @@
+{"name":"datacenter-workspace","private":true,"scripts":{"dev":"npm --prefix frontend run dev","build":"npm --prefix frontend run build","typecheck":"npm --prefix frontend run typecheck","sdk:build":"npm --prefix sdk/node run build","sdk:test":"npm --prefix sdk/node test","sdk:release":"node scripts/release_sdk.mjs"}}
