@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
-import { m, useScroll, useSpring, useReducedMotion } from "motion/react";
+import { m, useScroll, useSpring } from "motion/react";
 import Markdown, { PlainText } from "./Markdown";
 import ShareModal from "./Sharing";
 import LlmReferenceButton from "./LlmReference";
@@ -15,6 +15,7 @@ import ArticleOutline, {
 import SmartImage, { imageVariant } from "./SmartImage";
 import ThreadReader from "./ThreadReader";
 import { asThread, threadOutline } from "./thread";
+import { navigateReading } from "./reading-position";
 const PdfReader = lazy(() => import("./PdfReader"));
 import {
   ArrowLeft,
@@ -89,7 +90,6 @@ export default function Reader({
   const [saving, setSaving] = useState(false);
   const [pendingQuote, setPendingQuote] = useState("");
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const reduceMotion = useReducedMotion();
   const version = useQuery({
     queryKey: ["revision", id, selectedVersion],
     queryFn: () => api<Revision>(`/items/${id}/revisions/${selectedVersion}`),
@@ -118,7 +118,11 @@ export default function Reader({
           : getPlainOutline(revision?.text || ""),
     [bodyMarkdown, revision?.markdown, revision?.text, thread],
   );
-  const activeSection = useActiveSection(headings, tab === "read");
+  const activeSection = useActiveSection(
+    headings,
+    !!item && tab === "read",
+    `${id}:${revision?.id}`,
+  );
   useEffect(() => {
     if (item) document.title = `${item.title} · 鹅城`;
     return () => {
@@ -211,12 +215,7 @@ export default function Reader({
             <button
               className="reader-toolbar-title"
               title={item.title}
-              onClick={() =>
-                window.scrollTo({
-                  top: 0,
-                  behavior: reduceMotion ? "instant" : "smooth",
-                })
-              }
+              onClick={() => navigateReading(null)}
             >
               {item.title}
             </button>

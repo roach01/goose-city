@@ -36,7 +36,7 @@ import SmartImage, { imageVariant } from "./SmartImage";
 import { readingMarkdown } from "./reading";
 import ThreadReader from "./ThreadReader";
 import { asThread, threadOutline } from "./thread";
-import { useReducedMotion } from "motion/react";
+import { navigateReading } from "./reading-position";
 const PdfReader = lazy(() => import("./PdfReader"));
 
 interface SharedAsset {
@@ -289,7 +289,6 @@ export function PublicReader() {
   const { token } = useParams();
   const toast = useToast();
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const reduceMotion = useReducedMotion();
   const detail = useQuery({
     queryKey: ["public-share", token],
     queryFn: () => api<PublicDetail>(`/public/shares/${token}`),
@@ -323,7 +322,7 @@ export function PublicReader() {
         ? getOutline(body)
         : getPlainOutline(body);
   }, [body, item?.markdown, item?.x_thread]);
-  const activeSection = useActiveSection(outline);
+  const activeSection = useActiveSection(outline, !!item, token);
   return (
     <div className="public-shell">
       <PublicHeader />
@@ -339,12 +338,7 @@ export function PublicReader() {
           <button
             className="reader-toolbar-title"
             title={item.title}
-            onClick={() =>
-              window.scrollTo({
-                top: 0,
-                behavior: reduceMotion ? "instant" : "smooth",
-              })
-            }
+            onClick={() => navigateReading(null)}
           >
             {item.title}
           </button>

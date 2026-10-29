@@ -1,37 +1,97 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ListBullets, X } from "@phosphor-icons/react";
 import type { OutlineEntry } from "./outline";
+import {
+  navigateReading,
+  readingAnchor,
+  readingHash,
+  readingOffset,
+  readingScope,
+  sectionAtPosition,
+  stopReadingNavigation,
+} from "./reading-position";
 
-export function useActiveSection(entries: OutlineEntry[], enabled = true) {
+export function useActiveSection(
+  entries: OutlineEntry[],
+  enabled = true,
+  pageKey = "",
+) {
   const [active, setActive] = useState(entries[0]?.id || "");
+  const initialized = useRef<string | null>(null);
   useEffect(() => {
-    if (!enabled) return;
-    if (!entries.length) {
+    if (!enabled) {
+      initialized.current = null;
       setActive("");
+      stopReadingNavigation();
       return;
     }
-    const elements = entries
-      .map((entry) => document.getElementById(entry.id))
-      .filter((node): node is HTMLElement => !!node);
+    const scope = readingScope();
+    if (!scope) return;
+    let disposed = false;
+    let frame = 0;
     const update = () => {
-      const offset = innerWidth <= 760 ? 155 : 115;
-      const previous = elements.filter(
-        (node) => node.getBoundingClientRect().top <= offset,
+      frame = 0;
+      if (disposed) return;
+      const offset = readingOffset();
+      scope.style.setProperty("--reading-anchor-offset", `${offset}px`);
+      const sections = entries.flatMap((entry) => {
+        const node = readingAnchor(entry.id);
+        return node
+          ? [{ id: entry.id, top: node.getBoundingClientRect().top }]
+          : [];
+      });
+      setActive(
+        sectionAtPosition(
+          sections,
+          offset,
+          scrollY,
+          Math.max(0, document.documentElement.scrollHeight - innerHeight),
+          innerHeight,
+        ),
       );
-      setActive(previous.at(-1)?.id || elements[0]?.id || "");
+      if (initialized.current !== pageKey && scope.querySelector(".markdown")) {
+        const id = readingHash();
+        if (id && !readingAnchor(id)) return;
+        initialized.current = pageKey;
+        navigateReading(id || null, false, false);
+      }
     };
-    const observer = new IntersectionObserver(update, {
-      rootMargin: "-10% 0px -65% 0px",
-    });
-    elements.forEach((node) => observer.observe(node));
-    update();
-    window.addEventListener("hashchange", update);
+    const schedule = () => {
+      if (!disposed && !frame) frame = requestAnimationFrame(update);
+    };
+    const onHash = () => {
+      const id = readingHash();
+      if (!id || readingAnchor(id)) navigateReading(id || null, false, false);
+      schedule();
+    };
+    const observer = new ResizeObserver(schedule);
+    const content = scope.querySelector(".reader-content, .public-reading");
+    if (content) observer.observe(content);
+    const toolbar = scope.querySelector(
+      ".reader-toolbar, .public-reader-toolbar",
+    );
+    if (toolbar) observer.observe(toolbar);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(scope, { childList: true, subtree: true });
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    document.fonts.ready.then(schedule);
+    schedule();
     return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("hashchange", update);
+      mutations.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
+      stopReadingNavigation();
     };
-  }, [entries, enabled]);
+  }, [entries, enabled, pageKey]);
   return active;
 }
 
@@ -55,15 +115,7 @@ export function OutlineLinks({
           aria-current={active === entry.id ? "location" : undefined}
           onClick={(event) => {
             event.preventDefault();
-            document
-              .getElementById(entry.id)
-              ?.scrollIntoView({
-                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "instant"
-                  : "smooth",
-                block: "start",
-              });
-            history.replaceState(history.state, "", `#${entry.id}`);
+            navigateReading(entry.id);
             onNavigate?.();
           }}
         >

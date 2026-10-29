@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { ArrowSquareOut, File, WarningCircle } from "@phosphor-icons/react";
 import Markdown, { PlainText } from "./Markdown";
 import SmartImage, { imageVariant } from "./SmartImage";
@@ -118,17 +117,6 @@ export default function ThreadReader({
   assets: ThreadAsset[];
   publishedAt?: string | null;
 }) {
-  useEffect(() => {
-    try {
-      const id = decodeURIComponent(location.hash.slice(1));
-      if (thread.posts.some((post) => "post-" + post.id === id))
-        document
-          .getElementById(id)
-          ?.scrollIntoView({ block: "start", behavior: "instant" });
-    } catch {
-      /* A malformed URL fragment must not block reading. */
-    }
-  }, [thread.root_id]);
   return (
     <section className="x-thread" aria-label="X 串文">
       <div className="thread-overview">

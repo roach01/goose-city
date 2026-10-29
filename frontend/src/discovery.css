@@ -20,7 +20,7 @@
     position: relative;
     padding: 0 0 35px 30px;
     border-left: 1px solid var(--border);
-    scroll-margin-top: 110px;
+    scroll-margin-top: var(--reading-anchor-offset, 110px);
   }
   .thread-post:last-child {
     border-left-color: transparent;
@@ -140,7 +140,7 @@
   @media (max-width: 760px) {
     .thread-post {
       padding-left: 23px;
-      scroll-margin-top: 145px;
+      scroll-margin-top: var(--reading-anchor-offset, 145px);
     }
     .thread-post-header {
       margin-bottom: 14px;
