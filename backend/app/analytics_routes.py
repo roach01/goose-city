@@ -12,17 +12,20 @@ from . import models as m, services
 from .auth import authenticate
 from .db import session
 from .schemas import Filters
+from .tagging import NON_TOPICS, POLICY_VERSION
 
 router = APIRouter(prefix="/api/v1")
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 TAG_POLICY = {
-    "version": 1, "basis": ["title", "content"], "reuse_existing": True, "allow_new_tags": True,
+    "version": POLICY_VERSION, "basis": ["title", "content"], "reuse_existing": True, "allow_new_tags": True,
+    "excluded_tags": sorted(NON_TOPICS), "recommended_tags": "1-4, short content 1-2, never fill a quota",
     "max_tags": 6, "insufficient_content": "leave_tags_empty",
     "media": {"default": "text_only", "max_images": 1, "allow_image_batches": False,
               "max_video_seconds": 60, "max_video_frames": 2, "unknown_duration": "skip", "auto_transcribe": False},
     "instructions": ["先根据标题和已取得的正文确定主题，再查询词表，语义相同优先复用现有标签的原始名称。",
                      "允许添加词表尚未覆盖的新主题，但不要用近义词、大小写或空格变体重复造标签。",
-                     "一般保留 3–6 个有信息量的主题标签；内容不足就留空，不仅凭标题或链接猜测。",
+                     "通常 1–4 个主题，短文 1–2 个，最多 6 个；不凑数量，内容不足就留空，不仅凭标题或链接猜测。",
+                     "禁止把 bookmark、x、oh_Roach、作者账号或采集动作写进主题标签。平台讨论使用具体主题，例如 X运营。",
                      "不把平台、作者账号、文件格式或采集动作当成主题标签，除非它本身就是文章讨论的主题。",
                      "优先使用文字、现有 OCR 和转写；文字足够时不分析媒体。多图、长视频和时长未知的视频禁止主动视觉分析。"]}
 

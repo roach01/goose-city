@@ -391,7 +391,8 @@ def ingestion_status(identifier: str, request: Request):
         if not p.is_session and row.client_id != p.client_id:
             raise HTTPException(404, "接收记录不存在")
         item = db.get(m.Item, row.item_id)
-        return {"ingestion_id": row.id, "item_id": row.item_id, "state": "stored", "processing_state": item.state, "received_at": row.received_at}
+        return {"ingestion_id": row.id, "item_id": row.item_id, "state": "stored", "processing_state": item.state, "received_at": row.received_at,
+                **({"tagging": row.source['_tagging']} if '_tagging' in row.source else {})}
 
 
 @app.get("/api/v1/items")

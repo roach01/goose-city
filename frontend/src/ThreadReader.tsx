@@ -119,7 +119,7 @@ export default function ThreadReader({
 }) {
   return (
     <section className="x-thread" aria-label="X 串文">
-      <div className="thread-overview">
+      <div className="thread-overview" data-excerpt-ignore>
         <span>{thread.posts.length} 帖</span>
         {!thread.complete && (
           <span className="thread-partial">
@@ -136,7 +136,7 @@ export default function ThreadReader({
             key={post.id}
             aria-label={`第 ${index + 1} 条帖子`}
           >
-            <header className="thread-post-header">
+            <header className="thread-post-header" data-excerpt-ignore>
               <span className="thread-number">
                 {String(index + 1).padStart(2, "0")}
               </span>

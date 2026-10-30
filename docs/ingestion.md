@@ -77,7 +77,7 @@ Content-Type: application/json
   "limit": 50,
   "next_offset": null,
   "policy": {
-    "version": 1,
+    "version": 2,
     "basis": ["title", "content"],
     "reuse_existing": true,
     "allow_new_tags": true,
@@ -87,11 +87,11 @@ Content-Type: application/json
 }
 ```
 
-示例省略了 `policy.media` 与文字说明；实际响应同时提供媒体上限。采集助手必须用标题和实际正文确定主题，再查相关现有名称。相同语义优先复用，允许新增没有被覆盖的主题。一般 3–6 个；文字不足时传空数组，不只凭标题猜。SDK 的 `getTagVocabulary()`、`normalizeTags()` 和 `planTaggingMedia()` 直接对应此流程。
+示例省略了 `policy.media`、`excluded_tags` 与文字说明；实际响应同时提供媒体上限。采集助手必须用标题和实际正文确定主题，再查相关现有名称。相同语义优先复用，允许新增没有被覆盖的主题。通常 1–4 个，短文 1–2 个，最多 6 个，不凑数量；文字不足时传空数组，不只凭标题猜。SDK 的 `getTagVocabulary()`、`prepareTags()`、`normalizeTags()` 和 `planTaggingMedia()` 对应此流程。
 
 默认只用已有文本、OCR 和字幕。两张及以上图片、超过 60 秒或时长未知的视频禁止主动视觉查看，不通过抽帧或分段绕过。必要的单图最多 1 张、长边 768 px；已知不超过 60 秒的短视频最多 2 帧，不自动语音转写。存档上传可继续，SDK 不调用模型。
 
-这些是采集生成标签的规则；接口仍兼容已有记录和人工标签，不会自动删除历史标签或强制合并含义不同的主题。
+策略 2 在自动入库与智能整理时过滤 bookmark／x／oh_Roach、作者账号、格式和采集动作，复用本人词表中的名称变体并限制 6 个主题。原始请求仍完整归档，回执 `tagging` 返回 `policy_version`、实际 `tags`、`ignored` 与 `manual`；SDK 转为 `policyVersion`。人工修改的标签不会被覆盖，也不强制合并含义不同的主题。幂等回放返回原事件的标签处理结果，不根据新词表改写旧请求。
 
 正文使用真正的 Markdown 标题、段落空行、列表和代码围栏，保持原文章节顺序。作者、来源、日期和互动数据放结构化字段；图片在对应位置引用已上传的 `asset://ID`。阅读页可以恢复部分带明确章节编号的扁平文本，原始归档和版本导出保持不变。
 

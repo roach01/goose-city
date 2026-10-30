@@ -16,6 +16,8 @@ import SmartImage, { imageVariant } from "./SmartImage";
 import ThreadReader from "./ThreadReader";
 import { asThread, threadOutline } from "./thread";
 import { navigateReading } from "./reading-position";
+import ExcerptReader, { ExcerptList } from "./Excerpts";
+import type { ExcerptDraft } from "./excerpt-anchor";
 const PdfReader = lazy(() => import("./PdfReader"));
 import {
   ArrowLeft,
@@ -89,6 +91,12 @@ export default function Reader({
   const [noteDirty, setNoteDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingQuote, setPendingQuote] = useState("");
+  const [pendingLocator, setPendingLocator] = useState<Record<string, unknown>>(
+    {},
+  );
+  const [excerptsOpen, setExcerptsOpen] = useState(false);
+  const [focusExcerpt, setFocusExcerpt] = useState("");
+  const [savingExcerpt, setSavingExcerpt] = useState(false);
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const version = useQuery({
     queryKey: ["revision", id, selectedVersion],
@@ -133,6 +141,10 @@ export default function Reader({
     setTab("read");
     setSelectedVersion("");
     setQuote("");
+    setPendingQuote("");
+    setPendingLocator({});
+    setExcerptsOpen(false);
+    setFocusExcerpt("");
     setNoteDirty(false);
   }, [id]);
   useEffect(() => {
@@ -181,22 +193,33 @@ export default function Reader({
     (a) => a.mime_type.startsWith("image/") && a.role !== "cover",
   );
   const annotate = async () => {
+    if (savingExcerpt) return;
+    setSavingExcerpt(true);
     try {
       await post(`/items/${id}/annotations`, {
         quote: pendingQuote,
-        note: quote,
+        note: quote.trim(),
         locator: {
-          revision_id: revision?.id,
+          ...pendingLocator,
+          revision_id: pendingLocator.revision_id || revision?.id,
           ...(media.current ? { time: media.current.currentTime } : {}),
         },
       });
       setPendingQuote("");
       setQuote("");
+      window.getSelection()?.removeAllRanges();
       refresh();
       toast("摘录已保存");
     } catch (e) {
       toast((e as Error).message, true);
+    } finally {
+      setSavingExcerpt(false);
     }
+  };
+  const locateExcerpt = (annotationId: string) => {
+    setExcerptsOpen(false);
+    setTab("read");
+    setFocusExcerpt(annotationId);
   };
   return (
     <Tabs.Root asChild value={tab} onValueChange={setTab}>
@@ -221,6 +244,15 @@ export default function Reader({
             </button>
           </div>
           <div className="reader-actions">
+            <button
+              className="icon-button excerpt-entry"
+              aria-label={`查看摘录（${item.annotations.length}）`}
+              title="查看摘录"
+              onClick={() => setExcerptsOpen(true)}
+            >
+              <Quotes />
+              <span>{item.annotations.length || ""}</span>
+            </button>
             <LlmReferenceButton id={item.id} disabled={!!item.deleted_at} />
             {tab === "read" && (
               <ArticleOutline entries={headings} active={activeSection} />
@@ -336,7 +368,7 @@ export default function Reader({
             { id: "original", label: "原始材料" },
             {
               id: "notes",
-              label: `笔记${item.annotations.length ? " · " + item.annotations.length : ""}`,
+              label: `笔记与摘录${item.annotations.length ? " · " + item.annotations.length : ""}`,
             },
             { id: "versions", label: "解析版本" },
           ].map((value) => (
@@ -498,13 +530,20 @@ export default function Reader({
                     ))}
                   </div>
                 )}
-                <div
-                  className="markdown"
-                  onMouseUp={() => {
-                    const selection =
-                      window.getSelection()?.toString().trim() || "";
-                    if (selection.length > 2 && selection.length < 50000)
-                      setPendingQuote(selection);
+                <ExcerptReader
+                  excerpts={item.annotations}
+                  revisionId={revision?.id}
+                  focusId={focusExcerpt}
+                  onSelection={(draft: ExcerptDraft) => {
+                    setPendingQuote(draft.quote);
+                    setPendingLocator(draft.locator);
+                  }}
+                  onLocated={(found) => {
+                    setFocusExcerpt("");
+                    if (!found) {
+                      setExcerptsOpen(true);
+                      toast("当前正文无法准确定位，摘录内容仍已保留", true);
+                    }
                   }}
                 >
                   {thread ? (
@@ -540,7 +579,7 @@ export default function Reader({
                       )}
                     </div>
                   ) : null}
-                </div>
+                </ExcerptReader>
                 <div className="reader-bottom">
                   <Button
                     tone={item.read ? "default" : "primary"}
@@ -643,15 +682,13 @@ export default function Reader({
                     {saving ? "保存中" : "保存笔记"}
                   </Button>
                 </div>
-                {item.annotations.map((annotation) => (
-                  <div className="annotation" key={annotation.id}>
-                    {annotation.quote && (
-                      <blockquote>{annotation.quote}</blockquote>
-                    )}
-                    {annotation.note && <p>{annotation.note}</p>}
-                    <time>{formatDate(annotation.created_at, true)}</time>
-                  </div>
-                ))}
+                <h2 className="excerpt-section-title">
+                  摘录 <span>{item.annotations.length}</span>
+                </h2>
+                <ExcerptList
+                  excerpts={item.annotations}
+                  onLocate={locateExcerpt}
+                />
               </div>
             )}
             {tab === "versions" && (
@@ -716,6 +753,13 @@ export default function Reader({
             </aside>
           )}
         </Tabs.Content>
+        <Modal
+          open={excerptsOpen}
+          onOpenChange={setExcerptsOpen}
+          title={`摘录 · ${item.annotations.length}`}
+        >
+          <ExcerptList excerpts={item.annotations} onLocate={locateExcerpt} />
+        </Modal>
         {pendingQuote && tab === "read" && (
           <div className="quote-bar">
             <Quotes size={19} />
@@ -752,8 +796,12 @@ export default function Reader({
             />
             <div className="modal-actions">
               <Button onClick={() => setQuote("")}>取消</Button>
-              <Button tone="primary" onClick={annotate}>
-                保存
+              <Button
+                tone="primary"
+                disabled={savingExcerpt}
+                onClick={annotate}
+              >
+                {savingExcerpt ? "保存中…" : "保存"}
               </Button>
             </div>
           </div>

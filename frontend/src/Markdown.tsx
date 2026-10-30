@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -59,7 +59,11 @@ export function PlainText({
       {content.split(/\n\s*\n/).map((text, index) => (
         <p
           key={index}
-          id={text.trim().length >= 40 ? `${anchorPrefix}p-${++counter}` : undefined}
+          id={
+            text.trim().length >= 40
+              ? `${anchorPrefix}p-${++counter}`
+              : undefined
+          }
         >
           {text}
         </p>
@@ -68,7 +72,7 @@ export function PlainText({
   );
 }
 
-export default function Markdown({
+function Markdown({
   content,
   assets,
   anchorPrefix = "",
@@ -173,3 +177,5 @@ export default function Markdown({
     </ReactMarkdown>
   );
 }
+
+export default memo(Markdown);

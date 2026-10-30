@@ -46,6 +46,115 @@ export function normalizeTags(
   return [...unique.values()];
 }
 
+export interface TagPreparationInput {
+  candidates: string[];
+  /** Actual captured body or existing OCR/transcript, never just the title. */
+  content: string;
+  platform?: string;
+  author?: string;
+  accountId?: string;
+}
+export interface TagPreparation {
+  policyVersion: 2;
+  tags: string[];
+  ignored: string[];
+}
+
+const nonTopics = new Set([
+  "bookmark",
+  "bookmarks",
+  "收藏",
+  "已收藏",
+  "收录",
+  "采集",
+  "我的收藏",
+  "oh_roach",
+  "ohroach",
+  "x",
+  "twitter",
+  "wechat",
+  "微信",
+  "微信公众号",
+  "instagram",
+  "youtube",
+  "web",
+  "网页",
+  "upload",
+  "link",
+  "url",
+  "article",
+  "video",
+  "audio",
+  "image",
+  "pdf",
+  "screenshot",
+  "note",
+  "file",
+]);
+
+/** A deterministic guard, not a topic-generating model. Persist its result with
+ * the event before save(), so later retries never depend on a changed vocabulary.
+ */
+export function prepareTopicTags(
+  input: TagPreparationInput,
+  vocabulary: readonly TagVocabularyEntry[] = [],
+): TagPreparation {
+  const text = input.content.replace(
+    /!\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|asset:\/\/\S+/g,
+    "",
+  );
+  const useful =
+    [...text].reduce(
+      (count, char) =>
+        count +
+        (/\p{L}/u.test(char) ? (/[\u3400-\u9fff]/u.test(char) ? 2 : 1) : 0),
+      0,
+    ) >= 8;
+  const identities = new Set(
+    [
+      input.platform,
+      input.author,
+      input.accountId,
+      ...[...(input.author || "").matchAll(/@([\w.]+)/g)].map(
+        (match) => match[1],
+      ),
+    ]
+      .filter((value): value is string => !!value)
+      .map(tagKey),
+  );
+  const ignored: string[] = [];
+  const accepted = input.candidates.filter((name) => {
+    if (typeof name !== "string")
+      throw new DataCenterError("标签必须是字符串", { code: "INVALID_INPUT" });
+    const key = tagKey(name);
+    const retain =
+      useful &&
+      !!key &&
+      !nonTopics.has(key) &&
+      !identities.has(key) &&
+      !name
+        .normalize("NFKC")
+        .trim()
+        .replace(/^#+\s*/, "")
+        .startsWith("@");
+    if (!retain && !ignored.includes(name)) ignored.push(name);
+    return retain;
+  });
+  return {
+    policyVersion: 2,
+    tags: normalizeTags(
+      accepted,
+      vocabulary.filter(
+        (tag) =>
+          !nonTopics.has(tagKey(tag.name)) &&
+          !identities.has(tagKey(tag.name)) &&
+          !tag.name.trim().startsWith("@"),
+      ),
+    ),
+    ignored,
+  };
+}
+
 export interface TaggingMediaInput {
   hasUsefulText: boolean;
   imageCount?: number;

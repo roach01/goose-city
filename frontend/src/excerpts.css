@@ -1,0 +1,148 @@
+@layer components {
+  ::highlight(goose-excerpts) {
+    background-color: #e3eddf80;
+  }
+  .excerpt-reading {
+    position: relative;
+  }
+  .excerpt-entry {
+    position: relative;
+  }
+  .excerpt-entry > span:not(:empty) {
+    position: absolute;
+    top: -1px;
+    right: -4px;
+    min-width: 15px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 9px;
+    line-height: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .excerpt-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    margin-top: 36px;
+  }
+  .excerpt-section-title span {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .excerpt-list {
+    max-height: 65dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .notes-panel .excerpt-list {
+    max-height: none;
+    overflow: visible;
+  }
+  .excerpt-list .annotation:first-child {
+    border-top: 0;
+  }
+  .annotation > footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .annotation > footer time {
+    margin: 0;
+  }
+  .annotation > footer .button {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .excerpt-empty {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    padding: 35px 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .excerpt-popover {
+    z-index: 85;
+    width: min(360px, calc(100vw - 32px));
+    max-height: min(480px, var(--radix-popover-content-available-height));
+    overflow: auto;
+    padding: 10px 18px 18px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 8px 36px rgb(24 38 28 / 12%);
+    transform-origin: var(--radix-popover-content-transform-origin);
+    animation: excerpt-appear 140ms ease-out;
+  }
+  .excerpt-popover > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .excerpt-popover > header > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .excerpt-popover .annotation {
+    padding: 14px 0 0;
+    border: 0;
+  }
+  .excerpt-popover .annotation + .annotation {
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .excerpt-popover blockquote {
+    max-height: 160px;
+    overflow: auto;
+    font-size: 13px;
+  }
+  .excerpt-popover .annotation p {
+    color: var(--text);
+    line-height: 1.8;
+  }
+  .excerpt-popover-arrow {
+    fill: var(--bg);
+  }
+  .excerpt-marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .excerpt-marks > span {
+    position: absolute;
+    border-bottom: 2px solid #87a17d;
+  }
+  @keyframes excerpt-appear {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .excerpt-popover {
+      animation: none;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    ::highlight(goose-excerpts) {
+      background-color: #91b38c30;
+    }
+  }
+}

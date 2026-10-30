@@ -4,6 +4,7 @@ import { join, parse } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DataCenterError } from "./errors";
 import { openFile } from "./files";
+import { prepareTopicTags, type TagPreparationInput } from "./tagging";
 import type {
   Asset,
   Attachment,
@@ -30,8 +31,13 @@ import type {
 } from "./types";
 export { DataCenterError } from "./errors";
 export type * from "./types";
-export { normalizeTags, planTaggingMedia } from "./tagging";
-export type { TaggingMediaInput, TaggingMediaPlan } from "./tagging";
+export { normalizeTags, planTaggingMedia, prepareTopicTags } from "./tagging";
+export type {
+  TaggingMediaInput,
+  TaggingMediaPlan,
+  TagPreparationInput,
+  TagPreparation,
+} from "./tagging";
 
 type RawReceipt = {
   ingestion_id: string;
@@ -39,6 +45,12 @@ type RawReceipt = {
   state: "stored";
   replayed?: boolean;
   processing_state?: string;
+  tagging?: {
+    policy_version: number;
+    tags: string[];
+    ignored: string[];
+    manual: boolean;
+  };
 };
 type HttpOptions = RequestOptions & {
   method?: string;
@@ -129,6 +141,16 @@ export class DataCenter {
       replayed: raw.replayed ?? false,
       ...(raw.processing_state
         ? { processingState: raw.processing_state }
+        : {}),
+      ...(raw.tagging
+        ? {
+            tagging: {
+              policyVersion: raw.tagging.policy_version,
+              tags: raw.tagging.tags,
+              ignored: raw.tagging.ignored,
+              manual: raw.tagging.manual,
+            },
+          }
         : {}),
     };
   }
@@ -847,6 +869,14 @@ export class DataCenter {
       offset: number;
     }>(`/items?${query}`, options);
   }
+  /** Prepare once before persisting the ingestion event; does not call an LLM. */
+  async prepareTags(input: TagPreparationInput, options: RequestOptions = {}) {
+    const preliminary = prepareTopicTags(input);
+    if (!preliminary.tags.length) return preliminary;
+    const vocabulary = await this.getTagVocabulary({ limit: 200 }, options);
+    return prepareTopicTags(input, vocabulary.items);
+  }
+
   /** Works with ingest-only keys; exposes tag names/counts, never article data. */
   getTagVocabulary(
     filters: TagVocabularyOptions = {},

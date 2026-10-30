@@ -3,7 +3,7 @@
 Node.js 22+，支持 ESM、CommonJS 与 TypeScript。用于自己的 Bot、采集脚本和中间件；不包含网页抓取器。
 
 ```sh
-npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz
+npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.1.tgz
 ```
 
 在 Bot 的私有环境变量中设置 `DATACENTER_API_KEY`。可选：
@@ -70,6 +70,7 @@ const dc = new DataCenter();
 | `getItem(id)`／`listItems(filters?)` | 需要额外的 read 权限 |
 | `health()` | 检查服务、数据库与对象存储是否就绪 |
 | `getTagVocabulary({ q?, limit?, offset? })` | 查询当前账号现有标签和次数；ingest 写入 Key 也能调用，不开放正文 |
+| `prepareTags({ candidates, content, platform?, author?, accountId? })` | 首次创建事件时查词表、规范主题并过滤采集标记；不调用模型，返回 tags／ignored／policyVersion |
 
 ## X 串文
 
@@ -107,8 +108,10 @@ const result = await dc.saveThread({
 
 1. 先确定标题与内容实际讨论的主题，再调用 `getTagVocabulary()`。默认最多 50 个常用标签；可用 `q` 查主题相关名称，`next_offset` 非空时可继续分页。只把相关标签名称交给采集 LLM，避免反复塞入全量词表。
 2. 同义主题优先复用已有标签的**原始名称**。例如已有 `AI`，不要另造 `人工智能`；但 `AI 编程` 和 `AI 绘画` 是不同主题，不应为了去重合并。
-3. **允许新标签。** 现有词表确实没有覆盖的新主题可以新增，通常 3–6 个，宁少勿滥。不要按每个句子造一个标签；来源平台、作者账号、文件扩展名、采集动作已有独立字段，不作为主题标签重复添加，除非文章正是在讨论它们。
+3. **允许新标签。** 现有词表确实没有覆盖的新主题可以新增，通常 1–4 个，短文 1–2 个，最多 6 个，不凑数量。来源平台、作者账号、文件扩展名和采集动作有独立字段，不使用 bookmark／x／oh_Roach 等标记。平台本身是主题时使用具体主题，如「X运营」。
 4. `normalizeTags(candidates, vocabulary.items)` 复用常用名称的大小写／空格／全半角变体、去重，并限制最多 6 个。它不会冒充语义模型；同义词是否等价，由采集 LLM 结合标题、正文和已有词表判断。
+
+SDK 0.3.1 的 `dc.prepareTags()` 会查词表并调用 `prepareTopicTags()` 检查实际正文、过滤采集元数据。它不生成语义标签。先由采集 LLM 根据标题＋正文选择 candidates，再在首次创建事件时准备 tags，将结果与 payload 一起落盘。之后 `save()` 的重试复用同一 payload，不能因词表更新重新计算标签。服务端策略 2 也会检查自动入库的标签，回执 `tagging` 返回实际 tags、ignored 和 policyVersion；人工修改的标签继续保留，原始采集 JSON 不变。
 
 ```js
 import { DataCenter, normalizeTags, planTaggingMedia } from '@lxwkm/datacenter-sdk';

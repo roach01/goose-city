@@ -67,6 +67,12 @@ export interface Receipt {
   state: "stored";
   replayed: boolean;
   processingState?: string;
+  tagging?: {
+    policyVersion: number;
+    tags: string[];
+    ignored: string[];
+    manual: boolean;
+  };
 }
 export interface UploadStatus {
   id: string;
@@ -250,6 +256,8 @@ export interface TagVocabulary {
     reuse_existing: boolean;
     allow_new_tags: boolean;
     max_tags: number;
+    excluded_tags?: string[];
+    recommended_tags?: string;
     insufficient_content: string;
     media: {
       default: string;

@@ -67,10 +67,13 @@ export function navigateReading(
   id: string | null,
   smooth = true,
   updateHash = true,
+  textRange?: Range | (() => Range | null),
 ) {
   stopReadingNavigation();
-  const target = id ? readingAnchor(id) : null;
-  if (id && !target) return;
+  const element = id ? readingAnchor(id) : null;
+  const target = () =>
+    (typeof textRange === "function" ? textRange() : textRange) || element;
+  if (id && !target()) return;
   const scope = readingScope();
   if (!scope) return;
   if (updateHash) {
@@ -82,21 +85,28 @@ export function navigateReading(
   let frame = 0;
   let settled =
     !smooth || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const destination = () =>
-    target
+  const destination = () => {
+    const current = target();
+    return current
       ? anchorScrollTop(
-          target.getBoundingClientRect().top,
+          current.getBoundingClientRect().top,
           scrollY,
           readingOffset(),
           Math.max(0, document.documentElement.scrollHeight - innerHeight),
         )
       : 0;
+  };
   const align = () => {
     frame = 0;
+    const current = target();
     if (
       !stopped &&
       settled &&
-      (!target || target.isConnected) &&
+      (!textRange || !!current) &&
+      (!current ||
+        (current instanceof Range
+          ? current.commonAncestorContainer.isConnected
+          : current.isConnected)) &&
       Math.abs(scrollY - destination()) > 1
     )
       window.scrollTo({ top: destination(), behavior: "instant" });
@@ -145,4 +155,8 @@ export function navigateReading(
   if (Math.abs(scrollY - top) <= 1) settled = true;
   window.scrollTo({ top, behavior: settled ? "instant" : "smooth" });
   schedule();
+}
+
+export function navigateReadingRange(range: Range | (() => Range | null)) {
+  navigateReading(null, true, false, range);
 }

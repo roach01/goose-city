@@ -10,6 +10,7 @@ import App from "./App";
 import { PwaProvider } from "./pwa";
 import "./styles.css";
 import "./discovery.css";
+import "./excerpts.css";
 import "highlight.js/styles/github.css";
 const queryClient = new QueryClient({
   defaultOptions: {

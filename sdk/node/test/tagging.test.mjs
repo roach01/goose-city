@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DataCenter, normalizeTags, planTaggingMedia } from "../dist/index.js";
+import {
+  DataCenter,
+  normalizeTags,
+  planTaggingMedia,
+  prepareTopicTags,
+} from "../dist/index.js";
 
 test("vocabulary API is typed, read-only, scoped and URL-encoded", async () => {
   const client = new DataCenter({
@@ -48,6 +53,59 @@ test("cosmetic variants reuse the most-used stored spelling while new topics rem
     () => normalizeTags(["a", "b", "c", "d", "e", "f", "g"]),
     /最多 6/,
   );
+});
+test("topic preparation rejects collector metadata and requires actual body text", () => {
+  const input = {
+    candidates: [
+      "bookmark",
+      "x",
+      "oh_Roach",
+      "@fanxing321",
+      "沟通表达",
+      "语用学",
+    ],
+    content: "严格遵守格赖斯语用准则进行高效沟通。",
+    platform: "x",
+    author: "FanXing (@fanxing321)",
+  };
+  assert.deepEqual(prepareTopicTags(input), {
+    policyVersion: 2,
+    tags: ["沟通表达", "语用学"],
+    ignored: ["bookmark", "x", "oh_Roach", "@fanxing321"],
+  });
+  assert.deepEqual(
+    prepareTopicTags({
+      ...input,
+      content: "![图片](asset://abc) https://example.com",
+    }).tags,
+    [],
+  );
+});
+test("prepareTags consults the current vocabulary without uploading or changing an event", async () => {
+  let calls = 0;
+  const client = new DataCenter({
+    apiKey: "test-key",
+    baseUrl: "https://archive.example",
+    fetch: async (url, init) => {
+      calls++;
+      assert.equal(
+        url,
+        "https://archive.example/api/v1/tag-vocabulary?limit=200",
+      );
+      assert.ok(!init.method || init.method === "GET");
+      return new Response(
+        JSON.stringify({ items: [{ name: "AI 编程", count: 8 }] }),
+        { headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+  const result = await client.prepareTags({
+    candidates: ["bookmark", "AI编程"],
+    content: "利用人工智能辅助编程并提升开发效率。",
+  });
+  assert.deepEqual(result.tags, ["AI 编程"]);
+  assert.deepEqual(result.ignored, ["bookmark"]);
+  assert.equal(calls, 1);
 });
 test("sufficient text never triggers media review", () => {
   assert.equal(

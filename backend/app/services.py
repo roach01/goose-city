@@ -9,6 +9,7 @@ from . import models as m
 from .schemas import IngestInput, Parsed, Filters
 from .auth import digest, Principal
 from .storage import put_bytes
+from .tagging import topic_tags, POLICY_VERSION
 
 
 def lock(db, value):
@@ -27,6 +28,12 @@ def reindex(db, item):
     item.search_text = "\n".join([item.title, item.author, item.summary, item.notes, " ".join(item.tags),
                                     revision.markdown if revision else "", revision.plain_text if revision else "",
                                     json.dumps(revision.structured, ensure_ascii=False) if revision else ""])
+
+
+def tag_vocabulary(db, owner_id):
+    terms = select(func.jsonb_array_elements_text(cast(m.Item.tags, JSONB)).label('name')).where(
+        m.Item.owner_id == owner_id, m.Item.deleted_at.is_(None)).subquery()
+    return db.execute(select(terms.c.name, func.count()).group_by(terms.c.name)).all()
 
 
 def add_revision(db, item, parsed: Parsed):
@@ -80,7 +87,8 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
     if previous:
         if previous.payload_hash != payload_hash:
             raise HTTPException(409, "同一个 Idempotency-Key 已用于不同内容")
-        return {"ingestion_id": previous.id, "item_id": previous.item_id, "state": "stored", "replayed": True}
+        return {"ingestion_id": previous.id, "item_id": previous.item_id, "state": "stored", "replayed": True,
+                **({"tagging": previous.source['_tagging']} if '_tagging' in previous.source else {})}
     assets = [own(db, m.Asset, ref.asset_id, principal.owner_id) for ref in payload.assets]
     for collection_id in payload.collection_ids:
         collection = own(db, m.Collection, collection_id, principal.owner_id)
@@ -128,10 +136,18 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
     thread_title = next((row["text"] or row["markdown"] for row in incoming_thread["posts"] if row["text"] or row["markdown"]), "").strip().split("\n")[0].lstrip("# ")[:120] if incoming_thread else ""
     title = payload.title.strip() or thread_title or (assets[0].filename if assets else "") or payload.raw_text.strip().split("\n")[0][:150] or (urlsplit(source.url).hostname if source.url else "未命名资料")
     is_new = not item
+    content = payload.parsed.text or payload.parsed.markdown or payload.raw_text
+    if incoming_thread:
+        content = '\n'.join(row['text'] or row['markdown'] for row in incoming_thread['posts'])
+    if not content and item and item.current_revision_id:
+        old_revision = db.get(m.Revision, item.current_revision_id)
+        content = (old_revision.plain_text or old_revision.markdown) if old_revision else ''
+    automatic, ignored = topic_tags((item.tags if item else []) + payload.tags, tag_vocabulary(db, principal.owner_id),
+                                   content=content, platform=source.platform, account_id=source.account_id, author=source.author)
     if is_new:
         item = m.Item(owner_id=principal.owner_id, identity_key=identity_key, title=title, kind=payload.kind,
                       platform=source.platform, author=source.author, source_url=source.url, external_id=source.external_id,
-                      summary=payload.summary, tags=list(dict.fromkeys(t.strip()[:100] for t in payload.tags if t.strip())), extra=payload.metadata)
+                      summary=payload.summary, tags=automatic, extra=payload.metadata)
         db.add(item)
         db.flush()
     manual = item.extra.get("manual_fields", [])
@@ -141,8 +157,9 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
         item.title = title
     if payload.summary and "summary" not in manual:
         item.summary = payload.summary
-    if payload.tags and "tags" not in manual:
-        item.tags = list(dict.fromkeys(item.tags + [t.strip()[:100] for t in payload.tags if t.strip()]))[:50]
+    if "tags" not in manual:
+        item.tags = automatic
+    tagging = {"policy_version": POLICY_VERSION, "tags": list(item.tags), "ignored": ignored, "manual": 'tags' in manual}
     root_published = next((row["published_at"] for row in incoming_thread["posts"] if row["id"] == incoming_thread["root_id"]), None) if incoming_thread else None
     effective_published = datetime.fromisoformat(root_published) if root_published else payload.published_at
     if effective_published:
@@ -158,7 +175,7 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
     raw_asset = put_bytes(db, principal.owner_id, raw, "ingestion.json", "application/json")
     capture = m.Ingestion(owner_id=principal.owner_id, client_id=principal.client_id, idempotency_key=idempotency_key,
                           payload_hash=payload_hash, raw_asset_id=raw_asset.id, item_id=item.id,
-                          source=source.model_dump(), captured_at=payload.captured_at or m.now())
+                          source={**source.model_dump(), '_tagging': tagging}, captured_at=payload.captured_at or m.now())
     db.add(capture)
     if payload.raw_text:
         original = put_bytes(db, principal.owner_id, payload.raw_text.encode(), "original.txt", "text/plain")
@@ -193,7 +210,7 @@ def ingest(db, principal: Principal, payload: IngestInput, raw: bytes, idempoten
     item.updated_at = m.now()
     reindex(db, item)
     db.flush()
-    return {"ingestion_id": capture.id, "item_id": item.id, "state": "stored", "replayed": False}
+    return {"ingestion_id": capture.id, "item_id": item.id, "state": "stored", "replayed": False, "tagging": tagging}
 
 
 def asset_json(asset, role=None):

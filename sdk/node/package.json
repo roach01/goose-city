@@ -1,6 +1,6 @@
 {
   "name": "@lxwkm/datacenter-sdk",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Node.js and TypeScript SDK for 鹅城, a personal knowledge archive",
   "license": "UNLICENSED",
   "type": "module",

@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -8,6 +14,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const directory = join(root, "sdk/node");
 const destination = join(root, "frontend/public/downloads");
 mkdirSync(destination, { recursive: true });
+copyFileSync(
+  join(root, "docs/grok-bot-upgrade.md"),
+  join(destination, "grok-bot-upgrade.txt"),
+);
 execFileSync("npm", ["run", "build"], { cwd: directory, stdio: "inherit" });
 const [packed] = JSON.parse(
   execFileSync(

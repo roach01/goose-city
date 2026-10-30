@@ -1,9 +1,9 @@
 {
   "name": "@lxwkm/datacenter-sdk",
-  "version": "0.3.0",
-  "url": "https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz",
-  "sha256": "42d323c6655367136cad4242ece917de77a6ea4026526a461f777791948d9d2b",
-  "integrity": "sha512-lcRMdnzrjRqpqwVdUUR47YTyuci+ifugOT2iVrEjOR/V1J7Zu6+MNwtk24Kv6N2z9Z5jHpXQHDS+MQLLIsgAfQ==",
+  "version": "0.3.1",
+  "url": "https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.1.tgz",
+  "sha256": "2d9306b4262be8080199ee2f84b0b020f5247b83fc1a1b33fff21288cd405938",
+  "integrity": "sha512-9oqj40+ZvAU+kmDpkesoUcrGuhNZAVOO2WhnY90/JvbPO7FOtgo8LGwmHUr5xcozzIea3G+2xEP3Ul6kStxPkw==",
   "node": ">=22",
-  "install": "npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.0.tgz"
+  "install": "npm install https://datacenter.lxwkm.com/downloads/lxwkm-datacenter-sdk-0.3.1.tgz"
 }
