@@ -138,6 +138,8 @@ docker compose up -d --build
 
 本项目选择 Garage 的维护依据见 [架构记录](docs/architecture.md)。
 
+macOS 当前部署还保留宿主机 Tunnel 作为 Docker 出网异常时的备用入口，状态、重启与恢复到容器的命令见 [运行与恢复](docs/operations.md)。应用与存储仍通过 Compose 启动。
+
 ## 接入与验证
 
 中间件约定、例子及重试规则见 [接入协议](docs/ingestion.md)。登录后可下载 `/api/v1/openapi.json`。
