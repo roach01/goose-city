@@ -157,6 +157,7 @@ export default function ExcerptReader({
     observer.observe(element);
     window.addEventListener("resize", paint);
     element.addEventListener("load", paint, true);
+    element.addEventListener("scroll", paint, true);
     document.fonts.ready.then(() => {
       if (element.isConnected) paint();
     });
@@ -165,6 +166,7 @@ export default function ExcerptReader({
       observer.disconnect();
       window.removeEventListener("resize", paint);
       element.removeEventListener("load", paint, true);
+      element.removeEventListener("scroll", paint, true);
       if (highlight && CSS.highlights.get("goose-excerpts") === highlight)
         CSS.highlights.delete("goose-excerpts");
       ranges.current.clear();
