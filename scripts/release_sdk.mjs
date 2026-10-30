@@ -18,6 +18,8 @@ copyFileSync(
   join(root, "docs/grok-bot-upgrade.md"),
   join(destination, "grok-bot-upgrade.txt"),
 );
+for (const filename of ["fetch_x_article.py", "restore_x_article.py"])
+  copyFileSync(join(root, "scripts", filename), join(destination, filename));
 execFileSync("npm", ["run", "build"], { cwd: directory, stdio: "inherit" });
 const [packed] = JSON.parse(
   execFileSync(

@@ -99,7 +99,12 @@ Content-Type: application/json
 
 提供离线适配脚本 `scripts/restore_x_article.py`：先上传图片，再传入原始 Article JSON 及“来源媒体 ID → 鹅城 Asset ID”的 JSON 映射，用安装了 `twitter-cli` 的 Python 运行。脚本复用其标题／段落／列表转换器，补齐嵌入内容与字体、链接；缺少附件映射或遇到未知嵌入会报错，不静默丢弃。脚本不下载媒体、不调用模型、不执行正文命令，也不直接修改数据库。
 
+`twitter article --json` 已经过转换，会跳过 atomic 嵌入，不能用它验证原始媒体。`scripts/fetch_x_article.py` 复用同一已登录客户端，在转换前保存 Article 对象；只保存来源内容，不导出 Cookie／请求头。图片从 Article 的 `media_entities` 读取，不能根据帖子外层 `media_types: []` 判定无图。两个脚本可从 `/downloads/fetch_x_article.py` 与 `/downloads/restore_x_article.py` 下载。
+
+转换器同时保留原有标题与列表、内联换行和显式空段。空段以 `<!-- goose:empty-paragraph -->` 表示，阅读页将其转为不含文本的段间留白，其他 HTML 仍被禁用。TWEET 嵌入保留对应位置的来源链接。报告包含图片、来源节点、引用帖、空段等计数；原始 JSON 需作为 original 附件，图片以 image 附件关联，正文用 `asset://ID`。提交前检查计数和文字顺序；缺失媒体映射、未知节点或不支持的嵌套不能作为完整图文提交。
+
 ```sh
+python scripts/fetch_x_article.py --tweet https://x.com/example/status/123 --output article.json
 python scripts/restore_x_article.py --source article.json --assets media-assets.json --output article.md
 ```
 

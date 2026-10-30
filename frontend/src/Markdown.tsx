@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { remarkOutlineAnchors } from "./outline";
 import { joinedShellCommands } from "./reading-layout";
+import { remarkSourceSpacing } from "./source-spacing";
 import SmartImage, { imageVariant } from "./SmartImage";
 
 const plain = (node: ReactNode): string =>
@@ -113,6 +114,7 @@ function Markdown({
     <ReactMarkdown
       remarkPlugins={[
         remarkGfm,
+        remarkSourceSpacing,
         [remarkOutlineAnchors, { prefix: anchorPrefix }],
       ]}
       rehypePlugins={[rehypeHighlight]}
@@ -130,17 +132,24 @@ function Markdown({
           ) : (
             <pre>{children}</pre>
           ),
-        p: ({ node, children }) => (
-          <Paragraph
-            id={
-              typeof node?.properties.id === "string"
-                ? node.properties.id
-                : undefined
-            }
-          >
-            {children}
-          </Paragraph>
-        ),
+        p: ({ node, children }) =>
+          node?.properties["data-source-empty"] ? (
+            <p
+              className="source-empty-paragraph"
+              aria-hidden="true"
+              data-excerpt-ignore
+            />
+          ) : (
+            <Paragraph
+              id={
+                typeof node?.properties.id === "string"
+                  ? node.properties.id
+                  : undefined
+              }
+            >
+              {children}
+            </Paragraph>
+          ),
         a: ({ href, children }) => (
           <a href={href} target="_blank" rel="noopener noreferrer">
             {children}

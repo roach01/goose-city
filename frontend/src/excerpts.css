@@ -1,4 +1,8 @@
 @layer components {
+  .markdown .source-empty-paragraph {
+    height: 1em;
+    margin-block: 0;
+  }
   .excerpt-collection-inner {
     max-width: 920px;
     margin-inline: auto;

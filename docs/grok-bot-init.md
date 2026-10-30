@@ -1,6 +1,6 @@
 # Grok Bot 初始指令
 
-规则版本：2026-10-30 / 标签策略 2。升级已有 Bot 时也必须更新它实际执行的同步脚本和定时任务；尤其是 `bookmark-sync-routine`，不能只在聊天中确认新规则。保留同步游标、已处理消息与事件文件，不重新全量采集。
+规则版本：2026-10-30-richtext-v3 / 标签策略 2。升级已有 Bot 时也必须更新它实际执行的同步脚本和定时任务；尤其是 `bookmark-sync-routine`，不能只在聊天中确认新规则。保留同步游标、已处理消息与事件文件，不重新全量采集。
 
 以下是公开模板。已经填好专用写入 Key 的本机版本保存在 `.local/grok-bot-init.md`，不要将该私有文件放入公开仓库或网站。
 
@@ -64,7 +64,7 @@ const payload = {
   tags: prepared.tags,
   publishedAt,
   capturedAt,
-  parser: { name: 'grok-bot', version: '2026-10-30-topics-v2' },
+  parser: { name: 'grok-bot', version: '2026-10-30-richtext-v3' },
 };
 // 使用你已有的事件存储，将 eventId + payload 原样落盘后再调用。
 const result = await dc.save(payload, { idempotencyKey: eventId, waitForProcessing: true });
@@ -85,7 +85,11 @@ const result = await dc.save(payload, { idempotencyKey: eventId, waitForProcessi
 - 标题、作者、来源和时间填入结构化字段；正文不重复拼接作者列表、互动 JSON 或收录请求。
 - 图片应尽量在原文对应位置引用已归档的 `asset://ID`，附真实说明；未收录的图片不能假装已保存，不能编造配图或替换成无关图片。
 - X Article 等富文本长文优先读取原始结构和真正的文章标题，不能用 `plain_text`、`innerText` 或截断的预览文字替代。保留标题层级、加粗、超链接、有序／无序列表、引用和代码。
+- **X 帖子外层的 `media_types: []` 不能证明 Article 没有图片。** 必须检查 Article 自身的 `content_state` 和 `media_entities`。`twitter article --json` 也是经过转换的结果，其转换器会跳过 atomic 节点；不能把该输出当原始富文本。
 - 检查富文本的嵌入节点。X 的 `atomic` 不只包含图片，还可能是 `MARKDOWN` 代码示例或 `DIVIDER`；逐个处理，不能静默跳过。媒体仅下载并上传存档，不为保留图片调用视觉模型。将原始结构 JSON 一并作为原件保存；仅有转换后的 Markdown 时，也要核对嵌入内容有没有被转换器漏掉。
+- 当前可下载并使用 `https://datacenter.lxwkm.com/downloads/fetch_x_article.py` 和 `https://datacenter.lxwkm.com/downloads/restore_x_article.py`，用安装了 twitter-cli 的 Python 运行。先以 `fetch_x_article.py --tweet 原帖URL --output article.json` 取得原始结构。按 atomic 引用找到 Article 的 `media_entities`，逐张下载原件、用 SDK 上传；保存「源 media_id → 已上传 asset_id」到 assets.json，再执行 `restore_x_article.py --source article.json --assets assets.json --output article.md`。源码也在仓库 scripts/ 下。
+- 引用的每张图必须映射到实际上传的 image 附件；不能只上传 post.txt 或把媒体 URL 当成已归档图片。图片只下载、校验和存档，不逐张看图。把原始 article.json 也作为 original 附件保存。显式空段使用转换器输出的 `<!-- goose:empty-paragraph -->`，不要再用清理空行的操作删除它；普通自然段仍以双换行分隔。
+- 比对源节点、非空文字、标题、图片、引用帖和空段数量及顺序，再提交最终 payload。转换器缺少图片映射、遇到未知嵌入或不支持的嵌套会失败；必须保留原件并报告不完整，不能静默退回 plain_text。TWEET 嵌入保留原位置的引用链接，不递归抓评论或分析媒体。
 - 数字章节使用 `## 1. 章节名`，不要把章节标题与后续数段正文塞进一个列表项。代码保留真实换行并使用代码围栏；原文命令已粘连时记录疑点，不能凭空改写命令或宣称可执行。
 
 ### X 串文一并收录

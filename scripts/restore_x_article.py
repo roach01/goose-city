@@ -54,10 +54,10 @@ def inline_markdown(block, entities):
         def punctuation(character):
             return unicodedata.category(character).startswith("P") or character in string.punctuation
         if emphasized:
-            while value and punctuation(value[0]):
+            while value and (punctuation(value[0]) or value[0].isspace()):
                 before += value[0]
                 value = value[1:]
-            while value and punctuation(value[-1]):
+            while value and (punctuation(value[-1]) or value[-1].isspace()):
                 after = value[-1] + after
                 value = value[:-1]
         if not value:
@@ -79,11 +79,21 @@ def prepare_article(article, media_assets):
     entity_map = state.get("entityMap", [])
     entities = ({str(row["key"]): row["value"] for row in entity_map}
                 if isinstance(entity_map, list) else entity_map)
-    image_count = markdown_count = divider_count = 0
+    image_count = markdown_count = divider_count = tweet_count = empty_count = 0
+    supported = {"unstyled", "header-one", "header-two", "header-three", "blockquote",
+                 "unordered-list-item", "ordered-list-item", "code-block", "atomic"}
     for block in state["blocks"]:
+        if block["type"] not in supported or block.get("depth", 0):
+            raise ValueError("Unsupported block type or nesting; do not flatten the source")
         if block["type"] != "atomic":
-            if block["type"] not in {"code-block", "blockquote"}:
+            if block["type"] == "unstyled" and not block.get("text", "").strip():
+                # Plain Markdown discards additional blank paragraphs. Retain a
+                # harmless, explicit marker consumed by Goose City's renderer.
+                block["text"] = "<!-- goose:empty-paragraph -->"
+                empty_count += 1
+            elif block["type"] != "code-block":
                 block["text"] = inline_markdown(block, entities)
+                block["text"] = block["text"].replace("\n", "\n> " if block["type"] == "blockquote" else "  \n")
             continue
         parts = []
         for reference in block.get("entityRanges", []):
@@ -105,12 +115,19 @@ def prepare_article(article, media_assets):
             elif kind == "DIVIDER":
                 parts.append("---")
                 divider_count += 1
+            elif kind == "TWEET":
+                tweet_id = str(data.get("tweetId", ""))
+                if not re.fullmatch(r"[0-9]{1,30}", tweet_id):
+                    raise ValueError("Embedded tweet has no valid source ID")
+                parts.append(f"> [原文引用的 X 帖子](https://x.com/i/status/{tweet_id})")
+                tweet_count += 1
             else:
                 raise ValueError(f"Unsupported embedded content: {kind}")
         if not parts:
             raise ValueError("Empty embedded content must be checked against its source")
         block.update(type="unstyled", text="\n\n".join(parts), inlineStyleRanges=[], entityRanges=[])
-    return result, {"images": image_count, "markdown_embeds": markdown_count, "dividers": divider_count}
+    return result, {"images": image_count, "markdown_embeds": markdown_count, "dividers": divider_count,
+                    "tweet_embeds": tweet_count, "empty_paragraphs": empty_count, "source_blocks": len(state["blocks"])}
 
 
 def main():
