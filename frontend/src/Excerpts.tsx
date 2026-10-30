@@ -11,18 +11,41 @@ import {
 } from "./excerpt-anchor";
 import { navigateReadingRange } from "./reading-position";
 
-function ExcerptCard({
+export function ExcerptCard({
   excerpt,
   onLocate,
+  source,
+  collapsible = false,
 }: {
-  excerpt: Excerpt;
+  excerpt: Pick<Excerpt, "id" | "quote" | "note" | "created_at">;
   onLocate?: () => void;
+  source?: ReactNode;
+  collapsible?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const canCollapse = collapsible && excerpt.quote.length > 500;
   return (
     <article className="annotation">
-      <blockquote>{excerpt.quote}</blockquote>
+      {excerpt.quote && (
+        <blockquote
+          className={canCollapse && !expanded ? "excerpt-collapsed" : ""}
+        >
+          {excerpt.quote}
+        </blockquote>
+      )}
+      {canCollapse && (
+        <Button
+          tone="ghost"
+          className="excerpt-expand"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "收起" : "展开摘录"}
+        </Button>
+      )}
       {excerpt.note.trim() && <p>{excerpt.note}</p>}
       <footer>
+        {source}
         <time dateTime={excerpt.created_at}>
           {formatDate(excerpt.created_at, true)}
         </time>

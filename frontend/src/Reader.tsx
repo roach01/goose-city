@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useMemo } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { m, useScroll, useSpring } from "motion/react";
@@ -63,6 +63,11 @@ export default function Reader({
   onRefresh: () => void;
 }) {
   const { id } = useParams();
+  const location = useLocation();
+  const requestedExcerpt = location.hash.startsWith("#excerpt-")
+    ? location.hash.slice(9)
+    : "";
+  const handledExcerpt = useRef("");
   const { scrollYProgress } = useScroll();
   const readingProgress = useSpring(scrollYProgress, {
     stiffness: 140,
@@ -145,8 +150,21 @@ export default function Reader({
     setPendingLocator({});
     setExcerptsOpen(false);
     setFocusExcerpt("");
+    handledExcerpt.current = "";
     setNoteDirty(false);
   }, [id]);
+  useEffect(() => {
+    if (!requestedExcerpt) {
+      handledExcerpt.current = "";
+      return;
+    }
+    if (!item || handledExcerpt.current === `${id}:${requestedExcerpt}`) return;
+    handledExcerpt.current = `${id}:${requestedExcerpt}`;
+    if (item.annotations.some((entry) => entry.id === requestedExcerpt)) {
+      setTab("read");
+      setFocusExcerpt(requestedExcerpt);
+    } else toast("这条摘录已不存在", true);
+  }, [id, requestedExcerpt, item?.annotations]);
   useEffect(() => {
     if (item && !noteDirty) setNote(item.notes);
   }, [item?.notes, noteDirty]);

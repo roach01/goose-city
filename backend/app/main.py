@@ -50,11 +50,13 @@ from .sharing_routes import router as sharing_router
 from .account_routes import router as account_router, user_json
 from .llm_routes import router as llm_router, revoke_references
 from .analytics_routes import router as analytics_router
+from .excerpt_routes import router as excerpt_router
 app.include_router(security_router)
 app.include_router(sharing_router)
 app.include_router(account_router)
 app.include_router(llm_router)
 app.include_router(analytics_router)
+app.include_router(excerpt_router)
 login_attempts: dict[str, list[float]] = {}
 
 

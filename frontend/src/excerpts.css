@@ -1,4 +1,106 @@
 @layer components {
+  .excerpt-collection-inner {
+    max-width: 920px;
+    margin-inline: auto;
+  }
+  .excerpt-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 20px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .excerpt-tools .library-search {
+    flex: 1;
+    min-width: 0;
+  }
+  .excerpt-tools .select-trigger {
+    width: auto;
+    flex-shrink: 0;
+    min-width: 108px;
+  }
+  .excerpt-feed .annotation {
+    padding: 28px 0;
+  }
+  .excerpt-feed .annotation:first-child {
+    border-top: 0;
+  }
+  .excerpt-feed .annotation blockquote {
+    font-size: 17px;
+    line-height: 1.9;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .excerpt-feed .annotation > p {
+    font-size: 14px;
+    line-height: 1.85;
+    overflow-wrap: anywhere;
+  }
+  .excerpt-feed .annotation > footer {
+    flex-wrap: wrap;
+    margin-top: 19px;
+  }
+  .excerpt-source {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    max-width: min(75%, 600px);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .excerpt-source > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .excerpt-source:hover {
+    color: var(--accent-text);
+  }
+  .excerpt-collapsed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    overflow: hidden;
+  }
+  .excerpt-expand.button {
+    padding: 4px 0;
+    font-size: 11px;
+    min-height: 28px;
+    color: var(--accent-text);
+  }
+  .excerpts-page .empty > p {
+    color: var(--muted);
+    line-height: 1.8;
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .excerpt-feed .skeleton-row {
+    height: 160px;
+    margin: 22px 0;
+  }
+  @media (max-width: 700px) {
+    .excerpt-tools {
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .excerpt-tools .library-search {
+      flex-basis: 100%;
+    }
+    .excerpt-tools .select-trigger {
+      flex: 1;
+    }
+    .excerpt-feed .annotation blockquote {
+      font-size: 16px;
+    }
+    .excerpt-feed .annotation {
+      padding: 24px 0;
+    }
+    .excerpt-source {
+      max-width: 100%;
+    }
+  }
   ::highlight(goose-excerpts) {
     background-color: #e3eddf80;
   }

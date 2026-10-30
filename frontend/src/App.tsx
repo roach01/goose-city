@@ -38,6 +38,7 @@ import {
   Globe,
   Hash,
   ChartBar,
+  Quotes,
 } from "@phosphor-icons/react";
 import { api, post, ApiError } from "./api";
 import { usePwa } from "./pwa";
@@ -66,6 +67,7 @@ import Library from "./Library";
 import { ImportModal, CollectionModal } from "./Modals";
 const Reader = lazy(() => import("./Reader"));
 const Insights = lazy(() => import("./Insights"));
+const ExcerptCollection = lazy(() => import("./ExcerptCollection"));
 const Settings = lazy(() => import("./Settings"));
 const PublicGallery = lazy(() =>
   import("./Public").then((mod) => ({ default: mod.PublicGallery })),
@@ -145,6 +147,7 @@ function PrivateApp() {
     client.invalidateQueries({ queryKey: ["collections"] });
     client.invalidateQueries({ queryKey: ["analytics"] });
     client.invalidateQueries({ queryKey: ["tag-index"] });
+    client.invalidateQueries({ queryKey: ["excerpts"] });
   }, [client]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -338,6 +341,13 @@ function PrivateApp() {
         </nav>
         <nav className="discovery-nav" aria-label="探索资料">
           <Link
+            to="/excerpts"
+            className={`nav-item ${location.pathname === "/excerpts" ? "active" : ""}`}
+          >
+            <Quotes size={19} />
+            <span>摘录集锦</span>
+          </Link>
+          <Link
             to="/tags"
             className={`nav-item ${location.pathname === "/tags" ? "active" : ""}`}
           >
@@ -507,6 +517,7 @@ function PrivateApp() {
           }
         >
           <Routes>
+            <Route path="/excerpts" element={<ExcerptCollection />} />
             <Route
               path="/insights"
               element={<Insights onAdd={() => setImportOpen(true)} />}
